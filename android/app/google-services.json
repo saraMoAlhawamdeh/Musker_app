@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "807648121206",
+    "project_id": "muskerapp",
+    "storage_bucket": "muskerapp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:807648121206:android:3b669273acb74b3e53ea57",
+        "android_client_info": {
+          "package_name": "com.example.flutter_application_3"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyChe4QisGwxSVR8GR3cA_q4dFVsj_VFBYw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
