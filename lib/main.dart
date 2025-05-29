@@ -1,28 +1,50 @@
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_application_3/ChatRepository.dart';
+import 'package:flutter_application_3/GroupRepository.dart';
+import 'package:flutter_application_3/GroupTimerProvider.dart';
 import 'package:flutter_application_3/HomePage.dart';
+import 'package:flutter_application_3/SessionRepository.dart';
+import 'package:flutter_application_3/UserRepository.dart';
+import 'package:flutter_application_3/addtask.dart';
 import 'package:flutter_application_3/login.dart';
 import 'package:flutter_application_3/mainNav.dart';
 import 'package:flutter_application_3/models/task.dart';
 import 'package:flutter_application_3/signup.dart';
-import 'package:flutter_application_3/addtask.dart';
-import 'package:flutter_application_3/profile.dart';
 import 'package:flutter_application_3/time_Cus.dart';
-import 'package:flutter_application_3/models/GroupTimerProvider.dart';
 import 'package:get/get_navigation/src/root/get_material_app.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get_navigation/src/routes/get_route.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter_application_3/models/timer_provider.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+    final firestore = FirebaseFirestore.instance;
+
+  FirebaseFirestore.instance.settings = Settings(
+  persistenceEnabled: true,
+  cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+);
+print("Firebase initialized successfully");
+
     runApp(
-    MultiProvider(
+        MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => TimerProvider()),
-        ChangeNotifierProvider(create: (_) => GroupTimerProvider()),
-        
+        Provider(create: (_) => firestore),
+        Provider(create: (_) => UserRepository(firestore)),
+        Provider(create: (_) => GroupRepository(firestore)),
+        Provider(create: (_) => SessionRepository(firestore)),
+        Provider(create: (_) => ChatRepository(firestore)),
+        ChangeNotifierProvider(
+          create: (context) => GroupTimerProvider(
+            groupRepository: context.read<GroupRepository>(),
+            sessionRepository: context.read<SessionRepository>(),
+          ),
+        ),
+        // Other providers
       ],
       child: MyApp(),
     ),
@@ -52,10 +74,6 @@ class MyApp extends StatelessWidget {
         GetPage(name: '/home', page: () => HomePage()),
         GetPage(name: '/mainNav', page: () => Nav()),
         GetPage(name: '/addtask', page: () => AddTaskPage()),
-        GetPage(
-          name: '/profile',
-          page: () => Profile(emailAddress: '', name: ''),
-        ),
         GetPage(
           name: '/timeline',
           page:

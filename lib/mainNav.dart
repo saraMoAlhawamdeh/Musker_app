@@ -17,7 +17,7 @@ class _MyWidgetState extends State<Nav> {
   final List<Widget> pages = [
      HomePage(),
      Timer(),
-     Group()
+     GroupPage()
   ];
 
   @override

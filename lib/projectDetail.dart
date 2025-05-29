@@ -1,6 +1,6 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_application_3/AddTaskForm.dart';
-import 'package:flutter_application_3/Projects/custom_project_line.dart';
 import 'package:flutter_application_3/models/project.dart';
 import 'package:flutter_application_3/models/projecttask.dart';
 import 'package:intl/intl.dart';
@@ -37,6 +37,8 @@ class _ProjectPageState extends State<ProjectPage> {
 
   Future<void> _updateProjectInFirestore() async {
     final doc = FirebaseFirestore.instance
+        .collection('users')
+        .doc(FirebaseAuth.instance.currentUser!.uid)
         .collection('projects')
         .doc(project.id);
     await doc.set(project.toMap());
@@ -144,6 +146,8 @@ class _ProjectPageState extends State<ProjectPage> {
                     try {
                       // حذف المشروع من Firestore
                       await FirebaseFirestore.instance
+                          .collection('users')
+                          .doc(FirebaseAuth.instance.currentUser!.uid)
                           .collection('projects')
                           .doc(widget.project.id) // تأكد أن id موجود هنا
                           .delete();

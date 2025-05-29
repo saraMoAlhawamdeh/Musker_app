@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_application_3/ui/ui/widgets/input_fild.dart';
 import 'package:get/get.dart';
@@ -111,12 +112,12 @@ class _AddProjectPageState extends State<AddProjectPage> {
                       dueDate: dueDate!,
                     );
 
-                    // بعد الإضافة لFirestore:
+                    final uid = FirebaseAuth.instance.currentUser!.uid;
                     final docRef = await FirebaseFirestore.instance
+                        .collection('users')
+                        .doc(uid)
                         .collection('projects')
                         .add(newProject.toMap());
-
-                    // احدث id المشروع بعد الاضافة
                     newProject.id = docRef.id;
 
                     Navigator.pop(context, newProject);

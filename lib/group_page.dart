@@ -3,173 +3,183 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_application_3/GroupDetails.dart';
+import 'package:flutter_application_3/models/GroupModel.dart';
+import 'package:flutter_application_3/GroupRepository.dart'; // أو services/group_repository.dart
 import 'package:share_plus/share_plus.dart';
 
-class GroupModel {
-  final String name;
-  final String code;
-  final String description;
 
-  GroupModel({
-    required this.name,
-    required this.code,
-    required this.description,
-  });
-
-  Map<String, dynamic> toMap() {
-    return {'name': name, 'code': code, 'description': description};
-  }
-
-  factory GroupModel.fromMap(Map<String, dynamic> map) {
-    return GroupModel(
-      name: map['name'],
-      code: map['code'],
-      description: map['description'] ?? '',
-    );
-  }
-}
-
-class Group extends StatefulWidget {
-  const Group({super.key});
+// 2. تغيير اسم الكلاس الرئيسي للويدجت
+class GroupPage extends StatefulWidget { // كان اسمه Group سابقاً
+  const GroupPage({super.key}); // تعديل بسيط للمُنشئ
 
   @override
-  State<Group> createState() => _GroupState();
+  State<GroupPage> createState() => _GroupPageState();
 }
 
-class _GroupState extends State<Group> {
-  List<GroupModel> groups = [];
-  TextEditingController searchController = TextEditingController();
-  TextEditingController createController = TextEditingController();
-  TextEditingController desController = TextEditingController();
+class _GroupPageState extends State<GroupPage> {
+  // 3. استخدام GroupRepository
+  late final GroupRepository _groupRepository;
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _createNameController = TextEditingController();
+  final TextEditingController _createDescriptionController = TextEditingController();
 
-  final uid = FirebaseAuth.instance.currentUser!.uid;
-  final firestore = FirebaseFirestore.instance;
+  // 4. تغيير طريقة تخزين وعرض المجموعات إلى Stream
+  Stream<List<Group>>? _userGroupsStream;
+
+  // لم نعد بحاجة لـ uid و firestore هنا بشكل مباشر، لأن Repository سيتعامل معها
+  // final uid = FirebaseAuth.instance.currentUser!.uid; // يمكن إزالته
+  // final firestore = FirebaseFirestore.instance; // يمكن إزالته
 
   @override
   void initState() {
     super.initState();
-    loadUserGroups();
+    // تهيئة المستودع
+    _groupRepository = GroupRepository(FirebaseFirestore.instance);
+    _loadUserGroups();
   }
 
-  Future<void> loadUserGroups() async {
-    final snapshot =
-        await firestore.collection('users').doc(uid).collection('group').get();
-    final data =
-        snapshot.docs.map((doc) => GroupModel.fromMap(doc.data())).toList();
+  void _loadUserGroups() {
+    // استخدام الدالة من المستودع
     setState(() {
-      groups = data;
+      _userGroupsStream = _groupRepository.getUserGroups();
     });
   }
 
-  Future<void> searchGroup() async {
-    String code = searchController.text.trim();
-    final snapshot = await firestore.collection('group').doc(code).get();
+  // 5. تحديث دالة البحث والانضمام
+  Future<void> _handleSearchAndJoinGroup() async {
+    String code = _searchController.text.trim();
+    if (code.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please enter a group code.")),
+      );
+      return;
+    }
 
-    if (snapshot.exists) {
-      final group = GroupModel.fromMap(snapshot.data()!);
+    _showLoadingDialog("Searching for group...");
+
+    final Group? foundGroup = await _groupRepository.findGroupToJoinByCode(code);
+    Navigator.pop(context); // إخفاء مؤشر التحميل
+
+    if (foundGroup != null) {
+      // التحقق مما إذا كان المستخدم عضواً بالفعل (اختياري، joinGroup تقوم بذلك أيضاً)
+      final User? currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser != null) {
+        final memberDoc = await FirebaseFirestore.instance
+            .collection('groups')
+            .doc(foundGroup.id)
+            .collection('members')
+            .doc(currentUser.uid)
+            .get();
+        if (memberDoc.exists) {
+           ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("You are already a member of '${foundGroup.name}'.")),
+          );
+          _searchController.clear();
+          return;
+        }
+      }
+
       showDialog(
         context: context,
-        builder:
-            (_) => AlertDialog(
-              backgroundColor: Color.fromARGB(255, 54, 69, 109),
-              title: Text("Group found", style: TextStyle(color: Colors.white)),
-              content: Text(
-                "Do you want to join '${group.name}'?",
-                style: TextStyle(color: Colors.white),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text("Cancel", style: TextStyle(color: Colors.white)),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    Navigator.pop(context);
-
-                    final user = FirebaseAuth.instance.currentUser;
-                    await firestore
-                        .collection('users')
-                        .doc(uid)
-                        .collection('group')
-                        .doc(code)
-                        .set(group.toMap());
-
-                    await firestore
-                        .collection('group')
-                        .doc(code)
-                        .collection('users')
-                        .doc(uid)
-                        .set({
-                          'name': user!.displayName ?? '',
-                          'email': user.email ?? '',
-                          'uid': uid,
-                          'points': 0, // لازم يكون موجود
-                        });
-
-                    loadUserGroups();
-
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text("Joined '${group.name}'")),
-                    );
-                  },
-                  child: Text("Join", style: TextStyle(color: Colors.white)),
-                ),
-              ],
+        builder: (_) => AlertDialog(
+          backgroundColor: const Color.fromARGB(255, 54, 69, 109),
+          title: const Text("Group Found", style: TextStyle(color: Colors.white)),
+          content: Text(
+            "Do you want to join '${foundGroup.name}'?", // استخدام foundGroup.name
+            style: const TextStyle(color: Colors.white),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Cancel", style: TextStyle(color: Colors.white)),
             ),
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(context); // إغلاق مربع حوار التأكيد
+                _showLoadingDialog("Joining group...");
+
+                // الانضمام باستخدام ID المجموعة التي تم العثور عليها
+                bool success = await _groupRepository.joinGroup(foundGroup.id);
+                Navigator.pop(context); // إخفاء مؤشر التحميل
+
+                if (success) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text("Successfully joined '${foundGroup.name}'!")),
+                  );
+                  _searchController.clear();
+                  // لا حاجة لاستدعاء _loadUserGroups() يدوياً لأن StreamBuilder سيتحدث
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("Failed to join group. You might already be a member or an error occurred.")),
+                  );
+                }
+              },
+              child: const Text("Join", style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
       );
     } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Group not found")));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Group not found with that code.")),
+      );
     }
   }
 
-  Future<void> createGroup(String name, String description) async {
-    final code = DateTime.now().millisecondsSinceEpoch.toString().substring(7);
-    final newGroup = GroupModel(
-      name: name,
-      code: code,
-      description: description,
+  // 6. تحديث دالة إنشاء المجموعة
+  Future<void> _handleCreateGroup() async {
+    String name = _createNameController.text.trim();
+    String description = _createDescriptionController.text.trim();
+
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Group name cannot be empty.")),
+      );
+      return;
+    }
+    Navigator.pop(context); // إغلاق مربع حوار الإنشاء
+    _showLoadingDialog("Creating group...");
+
+    final newGroupId = await _groupRepository.createGroup(name, description);
+    Navigator.pop(context); // إخفاء مؤشر التحميل
+
+    if (newGroupId != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Group '$name' created successfully!")),
+      );
+      _createNameController.clear();
+      _createDescriptionController.clear();
+      // لا حاجة لاستدعاء _loadUserGroups() يدوياً
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Failed to create group.")),
+      );
+    }
+  }
+  
+  void _showLoadingDialog(String message) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color.fromARGB(255, 54, 69, 109),
+        content: Row(
+          children: [
+            const CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(Colors.white)),
+            const SizedBox(width: 20),
+            Text(message, style: const TextStyle(color: Colors.white)),
+          ],
+        ),
+      ),
     );
-
-    final user = FirebaseAuth.instance.currentUser;
-    await firestore.collection('group').doc(code).set(newGroup.toMap());
-
-    await firestore
-        .collection('users')
-        .doc(uid)
-        .collection('group')
-        .doc(code)
-        .set(newGroup.toMap());
-
-    await firestore
-        .collection('group')
-        .doc(code)
-        .collection('users')
-        .doc(uid)
-        .set({
-          'name': user!.displayName ?? '',
-          'email': user.email ?? '',
-          'uid': uid,
-          'points': 0,
-        });
-
-    Navigator.pop(context);
-    createController.clear();
-    desController.clear();
-    loadUserGroups();
-
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text("Group '$name' created!")));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          "My Group",
+        title: const Text(
+          "My Groups",
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         backgroundColor: Colors.transparent,
@@ -184,8 +194,8 @@ class _GroupState extends State<Group> {
                 children: [
                   Expanded(
                     child: TextField(
-                      controller: searchController,
-                      decoration: InputDecoration(
+                      controller: _searchController,
+                      decoration: const InputDecoration(
                         hintText: "Enter group code",
                         hintStyle: TextStyle(color: Colors.white70),
                         enabledBorder: OutlineInputBorder(
@@ -196,178 +206,146 @@ class _GroupState extends State<Group> {
                         ),
                         contentPadding: EdgeInsets.symmetric(horizontal: 12),
                       ),
-                      style: TextStyle(color: Colors.white),
+                      style: const TextStyle(color: Colors.white),
                     ),
                   ),
                   IconButton(
-                    icon: Icon(Icons.search, color: Colors.white),
-                    onPressed: searchGroup,
+                    icon: const Icon(Icons.search, color: Colors.white),
+                    onPressed: _handleSearchAndJoinGroup, // تم التحديث
                   ),
                   IconButton(
-                    icon: Icon(Icons.add, color: Colors.white),
+                    icon: const Icon(Icons.add, color: Colors.white),
                     onPressed: () {
+                      _createNameController.clear();
+                      _createDescriptionController.clear();
                       showDialog(
                         context: context,
-                        builder:
-                            (_) => AlertDialog(
-                              backgroundColor: Color.fromARGB(255, 54, 69, 109),
-                              title: Text(
-                                "Create Group",
-                                style: TextStyle(color: Colors.white),
-                              ),
-                              content: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  TextField(
-                                    controller: createController,
-                                    style: TextStyle(color: Colors.white),
-                                    decoration: InputDecoration(
-                                      hintText: "Group name",
-                                      hintStyle: TextStyle(
-                                        color: Colors.white70,
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderSide: BorderSide(
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderSide: BorderSide(
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(height: 10),
-                                  TextField(
-                                    controller: desController,
-                                    style: TextStyle(color: Colors.white),
-                                    decoration: InputDecoration(
-                                      hintText: "Description",
-                                      hintStyle: TextStyle(
-                                        color: Colors.white70,
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderSide: BorderSide(
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderSide: BorderSide(
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  child: Text(
-                                    "Cancel",
-                                    style: TextStyle(color: Colors.white),
-                                  ),
+                        builder: (_) => AlertDialog(
+                          backgroundColor: const Color.fromARGB(255, 54, 69, 109),
+                          title: const Text(
+                            "Create Group",
+                            style: TextStyle(color: Colors.white),
+                          ),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextField(
+                                controller: _createNameController,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: const InputDecoration(
+                                  hintText: "Group name",
+                                  hintStyle: TextStyle(color: Colors.white70),
+                                  // ... (باقي خصائص Decoration)
                                 ),
-                                TextButton(
-                                  onPressed: () {
-                                    if (createController.text
-                                        .trim()
-                                        .isNotEmpty) {
-                                      createGroup(
-                                        createController.text.trim(),
-                                        desController.text.trim(),
-                                      );
-                                    }
-                                  },
-                                  child: Text(
-                                    "Create",
-                                    style: TextStyle(color: Colors.white),
-                                  ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _createDescriptionController,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: const InputDecoration(
+                                  hintText: "Description",
+                                   hintStyle: TextStyle(color: Colors.white70),
+                                  // ... (باقي خصائص Decoration)
                                 ),
-                              ],
+                              ),
+                            ],
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text("Cancel", style: TextStyle(color: Colors.white)),
                             ),
+                            TextButton(
+                              onPressed: _handleCreateGroup, // تم التحديث
+                              child: const Text("Create", style: TextStyle(color: Colors.white)),
+                            ),
+                          ],
+                        ),
                       );
                     },
                   ),
                 ],
               ),
             ),
-            SizedBox(height: 10),
+            const SizedBox(height: 10),
             Expanded(
-              child:
-                  groups.isEmpty
-                      ? Center(
-                        child: Text(
-                          "No groups yet",
-                          style: TextStyle(color: Colors.white54),
-                        ),
-                      )
-                      : ListView.builder(
-                        itemCount: groups.length,
-                        itemBuilder: (context, index) {
-                          final group = groups[index];
-                          return Card(
-                            color: Color.fromARGB(255, 18, 132, 138),
-                            child: ListTile(
-                              title: Text(
-                                group.name,
-                                style: TextStyle(color: Colors.white),
-                              ),
-                              subtitle: GestureDetector(
-                                onTap: () {
-                                  Clipboard.setData(
-                                    ClipboardData(text: group.code),
-                                  );
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text("Group code copied!"),
-                                    ),
-                                  );
-                                },
-                                child: Text(
-                                  "Code: ${group.code}",
-                                  style: TextStyle(
-                                    color: const Color.fromARGB(
-                                      209,
-                                      230,
-                                      230,
-                                      230,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              leading: Icon(Icons.group, color: Colors.white),
-                              trailing: IconButton(
-                                icon: Icon(Icons.share, color: Colors.white),
-                                onPressed: () async {
-                                  // Import 'package:share_plus/share_plus.dart';
-                                  final shareText =
-                                      "Join my group '${group.name}' on MyApp! Use code: ${group.code}";
-                                  // ignore: use_build_context_synchronously
-                                  await Share.share(shareText);
-                                },
-                              ),
-                              onTap: () async {
-                                final shouldRefresh = await Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder:
-                                        (_) => GroupDetailsPage(group: group),
-                                  ),
-                                );
-                                if (shouldRefresh == true) {
-                                  setState(() {
-                                    groups.removeWhere(
-                                      (g) => g.code == group.code,
-                                    );
-                                  });
-                                }
-                              },
-                            ),
-                          );
-                        },
+              // 7. استخدام StreamBuilder لعرض قائمة المجموعات
+              child: StreamBuilder<List<Group>>(
+                stream: _userGroupsStream,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    print("Error loading groups: ${snapshot.error}");
+                    return const Center(
+                        child: Text("Error loading groups.", style: TextStyle(color: Colors.white54)));
+                  }
+                  final userJoinedGroups = snapshot.data; // الاسم الجديد للمتغير
+                  if (userJoinedGroups == null || userJoinedGroups.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        "No groups yet. Create or join one!",
+                        style: TextStyle(color: Colors.white54),
+                        textAlign: TextAlign.center,
                       ),
+                    );
+                  }
+
+                  return ListView.builder(
+                    itemCount: userJoinedGroups.length,
+                    itemBuilder: (context, index) {
+                      final group = userJoinedGroups[index]; // الآن هذا من النوع Group الموحد
+                      return Card(
+                        color: const Color.fromARGB(255, 18, 132, 138),
+                        child: ListTile(
+                          title: Text(
+                            group.name, // استخدام group.name
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          subtitle: group.groupCode != null ? GestureDetector( // التحقق من أن groupCode ليس null
+                            onTap: () {
+                              Clipboard.setData(
+                                ClipboardData(text: group.groupCode!), // استخدام علامة ! للتأكيد أنه ليس null هنا
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text("Group code copied!"),
+                                ),
+                              );
+                            },
+                            child: Text(
+                              "Code: ${group.groupCode}",
+                              style: const TextStyle(
+                                color: Color.fromARGB(209, 230, 230, 230),
+                              ),
+                            ),
+                          ) : null, // لا تعرض شيئاً إذا كان groupCode فارغاً
+                          leading: const Icon(Icons.group, color: Colors.white),
+                          trailing: group.groupCode != null ? IconButton(
+                            icon: const Icon(Icons.share, color: Colors.white),
+                            onPressed: () async {
+                              final shareText =
+                                  "Join my group '${group.name}' on MyApp! Use code: ${group.groupCode}";
+                              await Share.share(shareText);
+                            },
+                          ) : null,
+                          onTap: () async {
+                            // 8. تمرير كائن Group الموحد إلى GroupDetailsPage
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => GroupDetailsPage(group: group), // تمرير الكائن الصحيح
+                              ),
+                            );
+                            // لا حاجة لـ shouldRefresh هنا لأن StreamBuilder سيتعامل مع التحديثات
+                          },
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ],
         ),

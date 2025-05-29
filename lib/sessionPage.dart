@@ -1,78 +1,96 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_application_3/game.dart';
-import 'package:get/get.dart';
+import 'package:flutter_application_3/GroupTimerProvider.dart';
+import 'package:flutter_application_3/Groups/GroupTask.dart';
+import 'package:flutter_application_3/game.dart'; // لـ DrawingGuessingGame
+import 'package:flutter_application_3/models/SessionGroup.dart';
+import 'package:flutter_application_3/sessionTaskModul.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'models/GroupTimerProvider.dart'; // This import is crucial for ParticipantStatus and Task
 
 class SessionPage extends StatefulWidget {
-  final String groupCode;
-  const SessionPage({super.key, required this.groupCode});
+  final String groupCode; // هذا هو groupId
+  final String sessionId;
+  const SessionPage({super.key, required this.groupCode, required this.sessionId});
 
   @override
   State<SessionPage> createState() => _SessionPageState();
 }
 
 class _SessionPageState extends State<SessionPage> {
-  final String uid = FirebaseAuth.instance.currentUser!.uid;
-  bool _rewardGameOffered = false;
+  final String? _currentUserUid = FirebaseAuth.instance.currentUser?.uid;
+  bool _rewardGameOfferedThisSession =
+      false; // لتتبع إذا تم عرض المكافأة لهذه الجلسة
 
   @override
   void initState() {
     super.initState();
+    if (_currentUserUid == null) return;
+
+    // في SessionPage.initState
+WidgetsBinding.instance.addPostFrameCallback((_) {
+  if (mounted) {
     final groupTimer = Provider.of<GroupTimerProvider>(context, listen: false);
-    groupTimer.initializeGroupSessionListeners(widget.groupCode);
+    print('********************************* ${widget.groupCode}, sessionId:${widget.sessionId}');
+    groupTimer.initializeGroupSessionListeners(
+      groupId: widget.groupCode, // مرر الـ ID الفعلي للمجموعة
+      sessionId: widget.sessionId, // مرر sessionId
+    );
     groupTimer.addListener(_checkSessionEndAndReward);
+  }
+});
+
   }
 
   @override
   void dispose() {
-    final groupTimerProvider = Provider.of<GroupTimerProvider>(
-      context,
-      listen: false,
-    );
-    groupTimerProvider.removeListener(_checkSessionEndAndReward);
-
-    if (!groupTimerProvider.started) {
-      groupTimerProvider.clearAllParticipantsTasks();
-    }
     super.dispose();
   }
 
-  void _checkSessionEndAndReward() {
+  void _checkSessionEndAndReward() async {
+    if (!mounted) return;
     final groupTimer = Provider.of<GroupTimerProvider>(context, listen: false);
-    if (!groupTimer.started && !_rewardGameOffered) {
-      final currentUserUid = FirebaseAuth.instance.currentUser?.uid;
-      if (currentUserUid != null) {
-        final isCurrentUserQualified = groupTimer
+    print("---------------------------------------------");
+    print("SessionPage: groupTimer.started = ${groupTimer.started}");
+    print("SessionPage: groupTimer.currentSession ID = ${groupTimer.currentSession?.id}", );
+    print("SessionPage: groupTimer.currentSession Status = ${groupTimer.currentSession?.status}",);
+    print( "SessionPage: _rewardGameOfferedThisSession = $_rewardGameOfferedThisSession" );
+
+    if (!groupTimer.started &&
+        groupTimer.currentSession == null &&
+        !_rewardGameOfferedThisSession) {
+      if (_currentUserUid != null) {
+        final SessionParticipant? currentUserParticipant = groupTimer
+            .participants
+            .firstWhere(
+              (p) => p.userId == _currentUserUid,
+              orElse:
+                  () => SessionParticipant(
+                    userId: _currentUserUid!,
+                    sessionId: groupTimer.currentSession?.id ?? '',
+                    name: "Not Found",
+                    tasks: [],
+                    playedRewardGame: true,
+                  ),
+            );
+
+        if (currentUserParticipant!.userId.isEmpty)
+          return; 
+
+        final bool isCurrentUserQualified = groupTimer
             .qualifiedParticipantUidsForRewardGame
-            .contains(currentUserUid);
-        final currentUserParticipant = groupTimer.participants.firstWhere(
-          (p) => p.uid == currentUserUid,
-          // Explicitly cast to nullable ParticipantStatus
-        );
-        double completionPercentage = 0;
-        int pointsToAdd = 0;
+            .contains(_currentUserUid);
+        final bool hasCurrentUserPlayedRewardGame =
+            currentUserParticipant.playedRewardGame;
 
-        if (currentUserParticipant != null &&
-            currentUserParticipant.tasks.isNotEmpty) {
-          int completedTasksCount =
-              currentUserParticipant.tasks.where((task) => task.isDone).length;
-          int totalTasksCount = currentUserParticipant.tasks.length;
-          completionPercentage = (completedTasksCount / totalTasksCount) * 100;
-          pointsToAdd =
-              completionPercentage
-                  .round(); // نقاط مساوية لنسبة الإنجاز (يمكن تعديلها)
-        }
-        final hasCurrentUserPlayedRewardGame =
-            currentUserParticipant?.playedRewardGame ?? false;
         if (isCurrentUserQualified && !hasCurrentUserPlayedRewardGame) {
-          setState(() {
-            _rewardGameOffered = true;
-            currentUserParticipant?.tasks
-                .clear(); // Clear tasks for the qualified user
-          });
+          _rewardGameOfferedThisSession =
+              true; // ضع علامة أنه تم عرض المكافأة لهذه الجلسة
 
+          double completionPercentage = groupTimer
+              .calculateTaskCompletionPercentage(currentUserParticipant!);
+          int pointsToAdd = (completionPercentage * 100).round();
+
+          if (!mounted) return;
           showDialog(
             context: context,
             barrierDismissible: false,
@@ -99,22 +117,22 @@ class _SessionPageState extends State<SessionPage> {
                 ),
                 actions: [
                   TextButton(
-                    onPressed: () {
-                      groupTimer.markParticipantAsPlayedRewardGame(
-                        currentUserUid,
+                    onPressed: () async {
+                      await groupTimer.markParticipantAsPlayedRewardGame(
+                        _currentUserUid!,
                         pointsToAdd,
-                        uid
                       );
-                      Navigator.of(context).push(
+                      if (!mounted) return;
+                      Navigator.of(dialogContext).pop();
+                      Navigator.of(context).pushReplacement(
                         MaterialPageRoute(
                           builder:
                               (context) => DrawingGuessingGame(
-                                groupId: '${widget.groupCode}',
+                                groupId: widget.groupCode,
                               ),
                         ),
                       );
                     },
-
                     child: const Text(
                       "Start Game",
                       style: TextStyle(
@@ -126,12 +144,10 @@ class _SessionPageState extends State<SessionPage> {
                   TextButton(
                     onPressed: () {
                       Navigator.of(dialogContext).pop();
-                      Navigator.of(
-                        context,
-                      ).pop(); // back to previous page (GroupDetails)
+                      // يمكنك إضافة منطق هنا إذا أراد المستخدم العودة لاحقاً
                     },
                     child: const Text(
-                      "Go Back",
+                      "Maybe Later",
                       style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -142,15 +158,19 @@ class _SessionPageState extends State<SessionPage> {
               );
             },
           );
-        } else {
+        } else if (!isCurrentUserQualified &&
+            !hasCurrentUserPlayedRewardGame &&
+            !_rewardGameOfferedThisSession) {
+          _rewardGameOfferedThisSession = true; // ضع علامة
+          if (!mounted) return;
           showDialog(
             context: context,
-            barrierDismissible: false,
+            barrierDismissible: true,
             builder: (BuildContext dialogContext) {
               return AlertDialog(
                 backgroundColor: const Color.fromARGB(255, 50, 65, 97),
                 title: const Text(
-                  "Unfortunately!",
+                  "Session Ended",
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -160,8 +180,9 @@ class _SessionPageState extends State<SessionPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text(
-                      "You don't qualify for the reward game. You need to complete over 50% of your tasks.",
+                      "You didn't qualify for the reward game this time. Better luck next session!",
                       style: TextStyle(color: Colors.white),
+                      textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 16),
                     Image.asset("image/sad.png", height: 60),
@@ -169,12 +190,9 @@ class _SessionPageState extends State<SessionPage> {
                 ),
                 actions: [
                   TextButton(
-                    onPressed: () {
-                      Navigator.of(dialogContext).pop();
-                      Navigator.of(context).pop();
-                    },
+                    onPressed: () => Navigator.of(dialogContext).pop(),
                     child: const Text(
-                      "Back",
+                      "OK",
                       style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -187,13 +205,17 @@ class _SessionPageState extends State<SessionPage> {
           );
         }
       }
+    } else if (groupTimer.started) {
+      _rewardGameOfferedThisSession =
+          false; // إعادة تعيين عند بدء جلسة جديدة أو استئنافها
     }
   }
 
   void _showParticipantsDialog(
     BuildContext context,
-    List<ParticipantStatus> participants,
+    List<SessionParticipant> participants,
   ) {
+    if (!mounted) return;
     showDialog(
       context: context,
       builder: (BuildContext dialogContext) {
@@ -209,24 +231,18 @@ class _SessionPageState extends State<SessionPage> {
               shrinkWrap: true,
               itemCount: participants.length,
               itemBuilder: (context, index) {
-                final groupTimer = Provider.of<GroupTimerProvider>(
+                final participant = participants[index];
+                // final groupTimer = Provider.of<GroupTimerProvider>(context, listen: false); // لا حاجة لجلبها مرة أخرى هنا
+                final completionPercentage = Provider.of<GroupTimerProvider>(
                   context,
                   listen: false,
-                );
-                final participant = participants[index];
-                final tasks = participant.tasks;
-                final completionPercentage = groupTimer
-                    .calculateTaskCompletionPercentage(participant);
+                ).calculateTaskCompletionPercentage(participant);
+
                 return ExpansionTile(
-                  collapsedTextColor: Colors.white,
-                  collapsedBackgroundColor: const Color.fromARGB(
-                    255,
-                    52,
-                    70,
-                    105,
-                  ),
-                  collapsedIconColor: const Color.fromARGB(255, 255, 255, 255),
+                  iconColor: Colors.white,
+                  collapsedIconColor: Colors.white,
                   textColor: Colors.white,
+                  collapsedTextColor: Colors.white,
                   title: Text(
                     participant.name,
                     style: const TextStyle(
@@ -238,7 +254,7 @@ class _SessionPageState extends State<SessionPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        "Status: ${participant.status} \nTasks Done: ${(completionPercentage * 100).toStringAsFixed(0)}%",
+                        "Status: ${participant.status}\nTasks Done: ${(completionPercentage * 100).toStringAsFixed(0)}%",
                         style: const TextStyle(color: Colors.white70),
                       ),
                       const SizedBox(height: 6),
@@ -255,23 +271,33 @@ class _SessionPageState extends State<SessionPage> {
                   ),
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16.0,
+                        vertical: 8.0,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.start,
                         children: [
                           const Text(
                             "Tasks:",
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              color: Colors.white70,
+                              color: Colors.white,
                             ),
                           ),
-                          ...tasks.map(
+                          if (participant.tasks.isEmpty)
+                            const Text(
+                              "No tasks assigned.",
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                          ...participant.tasks.map(
                             (task) => Padding(
                               padding: const EdgeInsets.only(
                                 left: 8.0,
-                                top: 2.0,
+                                top: 4.0,
                               ),
                               child: Text(
                                 "- ${task.title} ${task.isDone ? '(Done)' : ''}",
@@ -281,18 +307,20 @@ class _SessionPageState extends State<SessionPage> {
                                           ? TextDecoration.lineThrough
                                           : null,
                                   color:
-                                      task.isDone ? Colors.grey : Colors.white,
+                                      task.isDone
+                                          ? Colors.grey[400]
+                                          : Colors.white,
                                 ),
                               ),
                             ),
                           ),
+                          const SizedBox(height: 8),
+                          Text(
+                            "Played Reward Game: ${participant.playedRewardGame ? 'Yes' : 'No'}",
+                            style: const TextStyle(color: Colors.white70),
+                          ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      "Played Reward Game: ${participant.playedRewardGame ? 'Yes' : 'No'}",
-                      style: const TextStyle(color: Colors.white70),
                     ),
                   ],
                 );
@@ -301,9 +329,7 @@ class _SessionPageState extends State<SessionPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-              },
+              onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text(
                 "Close",
                 style: TextStyle(
@@ -320,226 +346,316 @@ class _SessionPageState extends State<SessionPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+   return Scaffold(
       body: Container(
         decoration: BoxDecoration(
           image: DecorationImage(
             image: const AssetImage("image/camp.png"),
             fit: BoxFit.cover,
             colorFilter: ColorFilter.mode(
-              Color.fromRGBO(21, 27, 59, 1).withOpacity(0.8), // Adjust opacity as needed
+              const Color.fromRGBO(
+                21,
+                27,
+                59,
+                1,
+              ).withAlpha((255 * 0.8).round()),
               BlendMode.darken,
             ),
           ),
         ),
         child: Consumer<GroupTimerProvider>(
           builder: (context, groupTimer, child) {
-            final currentUserParticipant = groupTimer.participants.firstWhere(
-              (p) => p.uid == uid,
-              orElse:
-                  () => ParticipantStatus(
-                    // Make sure this uses the ParticipantStatus from GroupTimerProvider.dart
-                    uid: uid,
-                    name: "Loading...",
-                    status: "N/A",
-                    progress: 0.0,
-                    points: 0,
-                    tasks: [],
-                    playedRewardGame: false,
-                  ),
-            );
-            final currentUserTasks = currentUserParticipant.tasks;
+            final SessionParticipant currentUserParticipant = groupTimer
+                .participants
+                .firstWhere(
+                  (p) => p.userId == _currentUserUid,
+                  orElse:
+                      () => SessionParticipant(
+                        userId: _currentUserUid!,
+                        sessionId:
+                            groupTimer.currentSession?.id ??
+                            '', // استخدام sessionId من الجلسة الحالية إذا وجدت
+                        name:
+                            FirebaseAuth.instance.currentUser?.displayName ??
+                            "You",
+                        tasks: [], // ابدأ بمهام فارغة حتى يتم تحميلها
+                      ),
+                );
+            final List<SessionTask> currentUserTasks =
+                currentUserParticipant.tasks.cast<SessionTask>();
             return Padding(
-              padding: const EdgeInsets.all(16.0),
+              padding: EdgeInsets.only(
+                top:MediaQuery.of(context).padding.top + 16.0, // مسافة آمنة من الأعلى
+                left: 16.0,
+                right: 16.0,
+                bottom: 16.0,
+              ),
               child: Column(
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () async {
+                          if (!mounted) return;
+                          Navigator.of(context).pop();
+                        },
                         icon: const Icon(
                           Icons.arrow_back,
-                          size: 25,
+                          size: 30,
                           color: Colors.white,
                         ),
                       ),
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          backgroundColor: const Color.fromARGB(
-                            106,
-                            52,
-                            70,
-                            105,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                        ),
-                        onPressed: () {
-                          _showParticipantsDialog(
-                            context,
-                            groupTimer.participants,
-                          );
-                        },
-                        child: const Text(
-                          "participants progress",
-                          style: TextStyle(
-                            fontSize: 20,
+                      if (groupTimer.isRunning) // عرض زر التقدم فقط إذا كانت الجلسة تعمل
+                        TextButton.icon(
+                          icon: Icon(
+                            Icons.people_alt_outlined,
                             color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                            size: 20,
                           ),
+                          label: const Text(
+                            "Participants",
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            backgroundColor: const Color.fromARGB(
+                              130,
+                              52,
+                              70,
+                              105,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                          ),
+                          onPressed: () {
+                            _showParticipantsDialog(
+                              context,
+                              groupTimer.participants,
+                            );
+                          },
                         ),
-                      ),
-                      IconButton(
-                        onPressed: () {},
-                        icon: const Icon(
-                          Icons.timer_outlined,
-                          size: 25,
-                          color: Colors.white,
+                      if (groupTimer.isRunning &&
+                          groupTimer.currentSession?.createdBy ==
+                              _currentUserUid)
+                        IconButton(
+                          tooltip: "End Session for All",
+                          icon: Icon(
+                            Icons.stop_circle_outlined,
+                            color: Colors.red.shade300,
+                            size: 30,
+                          ),
+                          onPressed: () async {
+                            await groupTimer.endCurrentSession();
+                          },
                         ),
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 30),
-                  // 1. Timer Section
-                  Container(
-                    padding: const EdgeInsets.all(20.0),
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: const Color.fromARGB(164, 185, 134, 31),
-                      borderRadius: BorderRadius.circular(15),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withAlpha((0.2 * 255).toInt()),
-                          spreadRadius: 2,
-                          blurRadius: 7,
-                          offset: const Offset(0, 3),
+                  const SizedBox(height: 20), // تقليل المسافة
+                  if (!groupTimer.isRunning &&
+                      groupTimer.currentSession == null)
+                    Expanded(
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.info_outline,
+                              color: Colors.white70,
+                              size: 50,
+                            ),
+                            SizedBox(height: 10),
+                            Text(
+                              "Session has not started or has ended.\nAsk the group admin to start a new session.",
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 18,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        const Text(
-                          "Time Remaining:",
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white70,
+                      ),
+                    )
+                  else ...[
+                    Container(
+                      padding: const EdgeInsets.all(20.0),
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: const Color.fromARGB(164, 185, 134, 31),
+                        borderRadius: BorderRadius.circular(
+                          25,
+                        ), // زيادة دائرية الحواف
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withAlpha((255 * 0.2).round()),
+                            spreadRadius: 2,
+                            blurRadius: 7,
+                            offset: const Offset(0, 3),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          groupTimer.remainingTimeFormatted,
-                          style: const TextStyle(
-                            fontSize: 70,
+                        ],
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            groupTimer.currentSession?.status == 'active'
+                                ? "Time Remaining:"
+                                : "Session Paused/Ended",
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white70,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            groupTimer.remainingTimeFormatted,
+                            style: const TextStyle(
+                              fontSize: 60,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ), // تصغير الخط قليلاً
+                          const SizedBox(height: 10),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 16,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color.fromARGB(
+                          180,
+                          52,
+                          70,
+                          105,
+                        ), // تعديل الشفافية
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: const Align(
+                        alignment: Alignment.center,
+                        child: Text(
+                          "Your Tasks for this Session",
+                          style: TextStyle(
+                            fontSize: 20,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
                           ),
                         ),
-                        const SizedBox(height: 10),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 25),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: const Color.fromARGB(255, 52, 70, 105),
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.1),
-                          spreadRadius: 2,
-                          blurRadius: 7,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: const Padding(
-                      padding: EdgeInsets.all(8.0),
-                      child: Align(
-                        alignment: Alignment.center,
-                        child: Text(
-                          "Your Tasks",
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: Color.fromARGB(255, 255, 255, 255),
-                          ),
-                        ),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: currentUserTasks.length,
-                      itemBuilder: (context, index) {
-                        final task = currentUserTasks[index];
-                        return Card(
-                          elevation: 2,
-                          color: const Color.fromARGB(255, 52, 70, 105),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: ListTile(
-                            leading: Transform.scale(
-                              scale: 1.5,
-                              child: Checkbox(
-                                activeColor: Colors.amber,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10.0),
-                                ),
-                                side: MaterialStateBorderSide.resolveWith(
-                                  (states) => const BorderSide(
-                                    width: 2.0,
-                                    color: Color.fromARGB(255, 255, 255, 255),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child:
+                          currentUserTasks.isEmpty && groupTimer.isRunning
+                              ? const Center(
+                                child: Text(
+                                  "No tasks assigned to you for this session.",
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 16,
                                   ),
                                 ),
-                                value: task.isDone,
-                                onChanged: (bool? value) async {
-                                  await groupTimer.toggleTaskCompletion(
-                                    participantUid: uid,
-                                    task: task,
-                                    isCompleted: value!,
-                                  );
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        "Task '${task.title}' updated.",
+                              )
+                              : ListView.builder(
+                                itemCount: currentUserTasks.length,
+                                itemBuilder: (context, index) {
+                                  final task = currentUserTasks[index];
+                                  return Card(
+                                    elevation: 3,
+                                    margin: const EdgeInsets.symmetric(
+                                      vertical: 6,
+                                      horizontal: 2,
+                                    ),
+                                    color:
+                                        task.isDone
+                                            ? Color.fromARGB(255, 53, 71, 87)
+                                            : Color.fromARGB(255, 62, 80, 115),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: ListTile(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 8,
+                                          ),
+                                      leading: Transform.scale(
+                                        scale: 1.3,
+                                        child: Checkbox(
+                                          activeColor: Colors.amberAccent,
+                                          checkColor: Colors.black,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              6.0,
+                                            ),
+                                          ),
+                                          side:
+                                              MaterialStateBorderSide.resolveWith(
+                                                (states) => BorderSide(
+                                                  width: 1.5,
+                                                  color:
+                                                      task.isDone
+                                                          ? Colors.grey.shade600
+                                                          : Colors.white70,
+                                                ),
+                                              ),
+                                          value: task.isDone,
+                                          onChanged:
+                                              !groupTimer.isRunning
+                                                  ? null
+                                                  : (bool? value) async {
+                                                    if (value == null ||!mounted) return;
+                                                    await groupTimer
+                                                        .updateTaskStatus(
+                                                          userId:
+                                                              _currentUserUid!,
+                                                          task: SessionTask(
+                                                            id: task.id,
+                                                            title: task.title,
+                                                            isDone: task.isDone,
+                                                          ),
+                                                          isCompleted: value,
+                                                        );
+                                                  },
+                                        ),
+                                      ),
+                                      title: Text(
+                                        task.title,
+                                        style: TextStyle(
+                                          fontSize: 17,
+                                          decoration:
+                                              task.isDone
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                          decorationColor: Colors.grey.shade400,
+                                          color:
+                                              task.isDone
+                                                  ? Colors.grey.shade400
+                                                  : Colors.white,
+                                          fontWeight:
+                                              task.isDone
+                                                  ? FontWeight.normal
+                                                  : FontWeight.w500,
+                                        ),
                                       ),
                                     ),
                                   );
                                 },
                               ),
-                            ),
-                            title: Text(
-                              task.title,
-                              style: TextStyle(
-                                decoration:
-                                    task.isDone
-                                        ? TextDecoration.lineThrough
-                                        : null,
-                                color:
-                                    task.isDone
-                                        ? const Color.fromARGB(
-                                          112,
-                                          255,
-                                          255,
-                                          255,
-                                        )
-                                        : const Color.fromARGB(
-                                          255,
-                                          255,
-                                          255,
-                                          255,
-                                        ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
                     ),
-                  ),
+                  ],
                 ],
               ),
             );

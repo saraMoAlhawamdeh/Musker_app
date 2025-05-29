@@ -1,9 +1,10 @@
 
+import 'package:collection/collection.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_application_3/GroupTimerProvider.dart';
 import 'package:provider/provider.dart';
-import '../models/GroupTimerProvider.dart'; // تأكد من وجود هذا المسار
 
 enum DrawingTool {
   freehand,
@@ -23,11 +24,11 @@ class _DrawingGuessingGameState extends State<DrawingGuessingGame> {
   final String _currentUserId = FirebaseAuth.instance.currentUser!.uid;
   final String _currentUserName =
       FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous User';
+  final String username =
+      FirebaseAuth.instance.currentUser?.displayName ?? 'Anonymous User';
 
   Future<void> _chooseRandomWord(String drawerUid) async {
     final newWord = (_words..shuffle()).first; // اختيار كلمة عشوائية جديدة
-
-    // --- هذا هو التعديل الرئيسي ---
     await _gameRef.update({
       'currentWord': newWord,
       'drawnContent': {}, // مسح كل محتوى الرسم السابق
@@ -98,74 +99,77 @@ class _DrawingGuessingGameState extends State<DrawingGuessingGame> {
     super.dispose();
   }
 
-  void _initializeGameListener() {
-    _gameRef.onValue.listen(
-      (event) {
-        final data = event.snapshot.value;
-        if (data != null && data is Map<dynamic, dynamic>) {
-          setState(() {
-            _currentWord = data['currentWord'] ?? '';
-            _currentDrawerUid = data['currentDrawerUid'] ?? '';
-            final rawGuesses = data['guesses'] as Map<dynamic, dynamic>?;
-            _guesses = [];
-            if (rawGuesses != null) {
-              rawGuesses.forEach((key, value) {
-                _guesses.add(Map<String, dynamic>.from(value));
-              });
-              _guesses.sort(
-                (a, b) =>
-                    (a['timestamp'] as int).compareTo(b['timestamp'] as int),
-              );
-            }
-            final rawDrawnContent =
-                data['drawnContent'] as Map<dynamic, dynamic>?;
-            _drawnContent = [];
-            if (rawDrawnContent != null) {
-              rawDrawnContent.forEach((key, value) {
-                try {
-                  final shape = PaintContent.fromJson(
-                    Map<String, dynamic>.from(value),
-                  );
-                  _drawnContent.add(shape);
-                } catch (e) {
-                  print('Error parsing drawn content for key $key: $e');
+  // (داخل كلاس _DrawingGuessingGameState في ملف game.dart)
+
+void _initializeGameListener() {
+  _gameRef.onValue.listen(
+    (event) {
+      final data = event.snapshot.value;
+      if (data != null && data is Map<dynamic, dynamic>) {
+        setState(() {
+          _currentWord = data['currentWord'] ?? '';
+          _currentDrawerUid = data['currentDrawerUid'] ?? '';
+          
+          final rawGuesses = data['guesses'] as Map<dynamic, dynamic>?;
+          _guesses = [];
+          if (rawGuesses != null) {
+            // فرز التخمينات بناءً على الـ timestamp المخزن مع كل تخمين
+            final sortedGuessEntries = rawGuesses.entries.toList()
+              ..sort((e1, e2) {
+                final ts1 = (e1.value as Map<dynamic, dynamic>)['timestamp'] as int?;
+                final ts2 = (e2.value as Map<dynamic, dynamic>)['timestamp'] as int?;
+                if (ts1 != null && ts2 != null) {
+                  return ts1.compareTo(ts2);
                 }
+                return 0; // لا تغيير في الترتيب إذا كان timestamp مفقودًا
               });
-              // Realtime Database لا يضمن الترتيب، لذا قد تحتاج لفرز هنا إذا كان الترتيب مهماً
-              // مثلاً إذا كانت المفاتيح shape_0, shape_1, ...
-              _drawnContent.sort((a, b) {
-                // هذا يتطلب تخزين مفتاح الشكل في الـ PaintContent نفسه
-                // أو استخدام مفاتيح Firebase push() التي تكون مرتبة زمنياً
-                return 0; // حالياً لا يوجد ترتيب محدد، قد يؤدي إلى رسم غير متسق
-              });
+            _guesses = sortedGuessEntries
+                .map((e) => Map<String, dynamic>.from(e.value as Map))
+                .toList();
+          }
+
+          final rawDrawnContent = data['drawnContent'] as Map<dynamic, dynamic>?;
+          _drawnContent = [];
+          if (rawDrawnContent != null) {
+            // استخراج المفاتيح (push keys) وفرزها
+            List<MapEntry<dynamic, dynamic>> sortedEntries = rawDrawnContent.entries.toList()
+              ..sort((e1, e2) => (e1.key as String).compareTo(e2.key as String));
+            
+            for (var entry in sortedEntries) {
+              try {
+                final shape = PaintContent.fromJson(
+                  Map<String, dynamic>.from(entry.value as Map), // استخدام entry.value
+                );
+                _drawnContent.add(shape);
+              } catch (e) {
+                print('Error parsing drawn content for key ${entry.key}: $e'); // استخدام entry.key
+              }
             }
+          }
 
-            _updateGameMessage();
-          });
-        } else {
-          // إذا لم يكن هناك بيانات للعبة، قم بإنشاء جلسة جديدة (فقط إذا كنت أول من يدخل)
-          _createGameSession();
-        }
-      },
-      onError: (error) {
-        print("Error listening to game data: $error");
-        _showErrorDialog(
-          'Realtime Database Error',
-          'Failed to load game data: $error',
-        );
-      },
-    );
-  }
-
+          _updateGameMessage();
+        });
+      } else {
+        _createGameSession();
+      }
+    },
+    onError: (error) {
+      print("Error listening to game data: $error");
+      _showErrorDialog(
+        'Realtime Database Error',
+        'Failed to load game data: $error',
+      );
+    },
+  );
+}
   void _updateGameMessage() {
     if (_currentDrawerUid == _currentUserId) {
       _gameMessage = 'You are drawing: $_currentWord';
     } else if (_currentWord.isNotEmpty) {
       final participants =
           Provider.of<GroupTimerProvider>(context, listen: false).participants;
-      final drawerName =
-          participants.firstWhereOrNull((p) => p.uid == _currentDrawerUid)?.name ??
-          'Someone';
+      final drawer = participants.firstWhereOrNull((p) => p.userId == _currentDrawerUid);
+      final drawerName = username;
       _gameMessage = '$drawerName is drawing. Guess the word!';
     } else {
       _gameMessage = 'Waiting for the drawer to start...';
@@ -180,7 +184,7 @@ class _DrawingGuessingGameState extends State<DrawingGuessingGame> {
           Provider.of<GroupTimerProvider>(
             context,
             listen: false,
-          ).participants.firstOrNull?.uid ??
+          ).participants.firstOrNull?.userId ?? // Change 'uid' to the correct property name
           _currentUserId; // fallback if no participants yet
 
       await _gameRef.set({
