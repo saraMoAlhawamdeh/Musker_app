@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_application_3/GroupTimerProvider.dart';
-import 'package:flutter_application_3/Groups/GroupTask.dart';
 import 'package:flutter_application_3/sessionPage.dart';
 import 'package:flutter_application_3/sessionTaskModul.dart';
 import 'package:provider/provider.dart';
@@ -48,53 +47,70 @@ class _JoinSessionPageState extends State<JoinSessionPage> {
   }
 
   Future<void> _joinSession(GroupTimerProvider groupTimer) async {
-    if (taskList.isEmpty) {
-      _showSnackBar(
-        "Please add at least one task to join the session.",
-        isError: true,
-      );
+     if (taskList.isEmpty) { // taskList هي List<String> لديكِ حالياً
+    _showSnackBar(
+      "Please add at least one task to join the session.",
+      isError: true,
+    );
+    return;
+  }
+  final groupTimer = Provider.of<GroupTimerProvider>(context, listen: false);
+  final User? currentUser = FirebaseAuth.instance.currentUser;
+
+  if (currentUser == null) {
+    _showSnackBar("You need to be logged in to join.", isError: true);
+    return;
+  }  if (widget.sessionId == null || (widget.sessionId is String && widget.sessionId.isEmpty)) {
+      _showSnackBar("Session ID is missing. Cannot join.", isError: true);
       return;
-    }
+  }
+  final String currentSessionId = widget.sessionId.toString(); // التأكد من أنه String
+  List<SessionTask> tasksToJoinWith = taskList.map((title) {
+    return SessionTask(
+      id: DateTime.now().millisecondsSinceEpoch.toString() + title.hashCode.toString(), 
+      title: title,
+      isDone: false,
+    );
+  }).toList();
 
-    setState(() => _isJoining = true);
-    try {
-      final groupDocRef = FirebaseFirestore.instance
-          .collection('groups')
-          .doc(widget.groupCode)
-          .collection('sessions')
-          .doc(widget.sessionId);
+  print("JoinSessionPage: Attempting to join session. GroupId (groupCode): '${widget.groupCode}', SessionId: '$currentSessionId', User: '${currentUser.uid}', Tasks: ${tasksToJoinWith.map((t)=>t.toMap()).toList()}");
 
-      final groupDoc = await groupDocRef.get();
-      /* if (!(groupDoc.data()?['session']?['started'] ?? false)) {
-        _showSnackBar("Session has ended", isError: true);
-        return;
-      }*/
-      List<Map<String, dynamic>> tasksToUpload =
-          taskList
-              .map(
-                (title) =>
-                    SessionTask(title: title, isDone: false, id: '').toMap(),
-              )
-              .toList();
-      await groupDocRef.collection('users').doc(uid).set({
-        'name': widget.username,
-        'joinedAt': FieldValue.serverTimestamp(),
-        'status': 'focused',
-        'tasks': tasksToUpload,
-        'playedRewardGame': false,
-      }, SetOptions(merge: true));
+  setState(() => _isJoining = true);
 
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => SessionPage(groupCode: widget.groupCode, sessionId: widget.sessionId),),
-      );
-    } catch (e) {
-      _showSnackBar("Failed to join session: ${e.toString()}", isError: true);
-    } finally {
+  try {
+    await groupTimer.joinSession(
+      context: context,
+      groupId: widget.groupCode,     // هذا يجب أن يكون الـ ID الفعلي للمجموعة من Firestore
+      sessionId: currentSessionId,   // ID الجلسة النشطة
+      userId: currentUser.uid,
+      username: widget.username,   // أو currentUser.displayName إذا كان محدثاً
+      tasks: tasksToJoinWith,
+    );
+
+    if (!mounted) return; // تحقق بعد العملية غير المتزامنة
+
+    _showSnackBar("Successfully joined the session!"); // رسالة نجاح
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SessionPage(
+          groupCode: widget.groupCode, // تمرير groupId
+          sessionId: currentSessionId, // تمرير sessionId
+        ),
+      ),
+    );
+
+  } catch (e) {
+    if (!mounted) return;
+    print("JoinSessionPage: Error joining session: $e");
+    _showSnackBar("Failed to join session: ${e.toString().replaceFirst("Exception: ", "")}", isError: true);
+  } finally {
+    if (mounted) {
       setState(() => _isJoining = false);
     }
   }
+}
+
 
   @override
   Widget build(BuildContext context) {

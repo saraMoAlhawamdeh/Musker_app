@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_application_3/GroupTimerProvider.dart';
-import 'package:flutter_application_3/Groups/GroupTask.dart';
 import 'package:flutter_application_3/game.dart'; // لـ DrawingGuessingGame
 import 'package:flutter_application_3/models/SessionGroup.dart';
 import 'package:flutter_application_3/sessionTaskModul.dart';
@@ -84,13 +83,15 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
 
         if (isCurrentUserQualified && !hasCurrentUserPlayedRewardGame) {
           _rewardGameOfferedThisSession =
-              true; // ضع علامة أنه تم عرض المكافأة لهذه الجلسة
+              true; 
 
           double completionPercentage = groupTimer
               .calculateTaskCompletionPercentage(currentUserParticipant!);
           int pointsToAdd = (completionPercentage * 100).round();
-
-          if (!mounted) return;
+      
+          if (!mounted){
+                print( "##############################################" );
+          return;}
           showDialog(
             context: context,
             barrierDismissible: false,
@@ -143,9 +144,7 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
                   ),
                   TextButton(
                     onPressed: () {
-                      Navigator.of(dialogContext).pop();
-                      // يمكنك إضافة منطق هنا إذا أراد المستخدم العودة لاحقاً
-                    },
+                      Navigator.of(dialogContext).pop();                    },
                     child: const Text(
                       "Maybe Later",
                       style: TextStyle(
@@ -399,6 +398,7 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
                         onPressed: () async {
                           if (!mounted) return;
                           Navigator.of(context).pop();
+                           Navigator.of(context).pop();
                         },
                         icon: const Icon(
                           Icons.arrow_back,

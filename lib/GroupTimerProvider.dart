@@ -3,9 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-// تأكدي من صحة هذه المسارات لمشروعك
 import 'package:flutter_application_3/GroupRepository.dart';
-import 'package:flutter_application_3/Groups/GroupTask.dart'; // يجب أن يحتوي على id و copyWith
 import 'package:flutter_application_3/SessionRepository.dart';
 import 'package:flutter_application_3/models/SessionGroup.dart';
 import 'package:flutter_application_3/sessionPage.dart';

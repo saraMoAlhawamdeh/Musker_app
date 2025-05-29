@@ -1,5 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore;
-import 'package:flutter_application_3/models/ChatModul.dart';
+import 'package:flutter_application_3/models/ChatModel.dart';
 
 class ChatRepository {
   final FirebaseFirestore _firestore;

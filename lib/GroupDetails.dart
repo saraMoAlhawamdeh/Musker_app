@@ -6,11 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_application_3/ChatRepository.dart';
 import 'package:flutter_application_3/GroupRepository.dart';
 import 'package:flutter_application_3/GroupTimerProvider.dart';
-import 'package:flutter_application_3/models/ChatModul.dart';
+import 'package:flutter_application_3/models/ChatModel.dart';
 import 'package:flutter_application_3/models/GroupModel.dart';
 import 'package:flutter_application_3/join_session_page.dart';
 import 'package:flutter_application_3/message.dart'; // افترض أنه تم تحديثه أو أنه عام
-import 'package:flutter_application_3/models/member.dart'; // افترض أنه تم تحديثه أو أنه عام
 import 'package:flutter_application_3/sessionPage.dart';
 import 'package:provider/provider.dart';
 import 'package:xen_popup_card/xen_popup_card.dart';
@@ -294,10 +293,11 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                     final color =
                         !isSessionActiveForThisGroup
                             ? const Color.fromARGB(255, 178, 136, 9)
-                            : Colors.grey; // لون مختلف إذا كانت الجلسة نشطة
+                            : const Color.fromARGB(190, 167, 165, 165); // لون مختلف إذا كانت الجلسة نشطة
                     return ElevatedButton.icon(
                       label: const Text('Start Session'),
                       style: ElevatedButton.styleFrom(
+                        iconColor: Colors.white,
                         backgroundColor: color,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
@@ -521,10 +521,12 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                     final color =
                         isSessionActiveForThisGroup
                             ? const Color.fromARGB(255, 178, 136, 9)
-                            : const Color.fromARGB(255, 255, 255, 255);
+                            : const Color.fromARGB(190, 167, 165, 165); // لون مختلف إذا كانت الجلسة نشطة
+
 
                     return ElevatedButton.icon(
-                      icon: const Icon(Icons.login),
+                    //  icon: const Icon(Icons.login),
+
                       label: const Text("Join Session"),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: color,
