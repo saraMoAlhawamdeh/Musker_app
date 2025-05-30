@@ -152,46 +152,39 @@ class GroupRepository {
   }
 
   // --- البحث عن مجموعة بواسطة groupCode (للعثور على ID المجموعة) ---
-  Future<Group?> findGroupToJoinByCode(String groupCode) async {
-    if (groupCode.trim().isEmpty) return null;
-
-    final querySnapshot =
-        await _firestore
-            .collection('groups')
-            .where('groupCode', isEqualTo: groupCode.trim())
-            .limit(1)
-            .get();
-    print(
-      "SessionRepo: getActiveSession - querySnapshot for groupId  found ${querySnapshot.docs.length} docs.",
-    ); // <--- طباعة
-
-    if (querySnapshot.docs.isNotEmpty) {
-      final docSnapshot = querySnapshot.docs.first;
-      print(
-        "SessionRepo: getActiveSession - Active session doc ID: ${docSnapshot.id}",
-      ); // <--- طباعة
-      print(
-        "SessionRepo: getActiveSession - Active session data: ${docSnapshot.data()}",
-      ); // <--- طباعة البيانات الخام
-      try {
-        final groupSession = GroupSession.fromFirestore(docSnapshot);
-        print(
-          "SessionRepo: getActiveSession - Parsed GroupSession: id=${groupSession.id}, status=${groupSession.status}, duration=${groupSession.initialDuration?.inSeconds}s",
-        ); // <--- طباعة الكائن المحول
-      } catch (e, s) {
-        print(
-          "SessionRepo: getActiveSession - ERROR parsing GroupSession from Firestore data: $e\n$s",
-        ); // <--- طباعة الخطأ عند التحويل
-        return null;
-      }
-    }
-    print(
-      "SessionRepo: getActiveSession - No active session found in Firestore for groupId:. Returning null.",
-    );
-
+ // داخل GroupRepository.dart
+Future<Group?> findGroupToJoinByCode(String groupCode) async {
+  if (groupCode.trim().isEmpty) {
+    print("GroupRepo: findGroupToJoinByCode - groupCode is empty. Returning null.");
     return null;
   }
 
+  print("GroupRepo: findGroupToJoinByCode - Searching for group with code: '${groupCode.trim()}'");
+  final querySnapshot = await _firestore
+      .collection('groups')
+      .where('groupCode', isEqualTo: groupCode.trim()) // تأكدي أن اسم الحقل 'groupCode' صحيح
+      .limit(1)
+      .get();
+
+  print("GroupRepo: findGroupToJoinByCode - Found ${querySnapshot.docs.length} docs matching code '${groupCode.trim()}'.");
+
+  if (querySnapshot.docs.isNotEmpty) {
+    final docSnapshot = querySnapshot.docs.first as DocumentSnapshot<Map<String, dynamic>>; // تحديد النوع
+    print("GroupRepo: findGroupToJoinByCode - Document ID found: ${docSnapshot.id}");
+    print("GroupRepo: findGroupToJoinByCode - Document data: ${docSnapshot.data()}");
+    try {
+      final Group foundGroup = Group.fromFirestore(docSnapshot);
+      print("GroupRepo: findGroupToJoinByCode - Parsed Group: id=${foundGroup.id}, name=${foundGroup.name}, code=${foundGroup.groupCode}");
+      return foundGroup; // --- !!! إرجاع المجموعة التي تم العثور عليها وتحويلها !!! ---
+    } catch (e, s) {
+      print("GroupRepo: findGroupToJoinByCode - ERROR parsing Group from Firestore data: $e\n$s");
+      return null;
+    }
+  } else {
+    print("GroupRepo: findGroupToJoinByCode - No group found with code '${groupCode.trim()}'. Returning null.");
+    return null;
+  }
+}
   // --- الانضمام إلى مجموعة (بعد العثور عليها بواسطة ID) ---
   Future<bool> joinGroup(String groupIdToJoin) async {
     final User? currentUser = _auth.currentUser;

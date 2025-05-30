@@ -54,14 +54,12 @@ class _GroupPageState extends State<GroupPage> {
       );
       return;
     }
-
     _showLoadingDialog("Searching for group...");
 
     final Group? foundGroup = await _groupRepository.findGroupToJoinByCode(code);
-    Navigator.pop(context); // إخفاء مؤشر التحميل
+    Navigator.pop(context); 
 
     if (foundGroup != null) {
-      // التحقق مما إذا كان المستخدم عضواً بالفعل (اختياري، joinGroup تقوم بذلك أيضاً)
       final User? currentUser = FirebaseAuth.instance.currentUser;
       if (currentUser != null) {
         final memberDoc = await FirebaseFirestore.instance
