@@ -359,13 +359,9 @@ Future<String?> startGroupSession({ // <--- تغيير نوع الإرجاع إ�
   if (_isRunning &&
       _activeGroupId == groupId &&
       _currentSession?.status == 'active') {
-    print("GroupTimerProvider: Session already running for this group. Returning current session ID: ${_currentSession?.id}");
     return _currentSession?.id; // إرجاع ID الجلسة الحالية إذا كانت نشطة بالفعل لنفس المجموعة
   }
   if (_isRunning && _activeGroupId != null && _activeGroupId != groupId) {
-    print(
-      "GroupTimerProvider: Another session for group $_activeGroupId is active. Please end it first.",
-    );
     throw Exception("Another session is active in a different group.");
   }
 
@@ -378,7 +374,6 @@ Future<String?> startGroupSession({ // <--- تغيير نوع الإرجاع إ�
     _activeGroupId = groupId;
 
     final Timestamp sessionActualStartTime = Timestamp.now();
-    // تأكدي أن _sessionRepository.startSession تُرجع Future<String> (وهو sessionId)
     final String sessionId = await _sessionRepository.startSession(
       groupId: groupId,
       userId: userId,

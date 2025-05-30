@@ -14,7 +14,7 @@ import 'package:flutter_application_3/sessionPage.dart';
 import 'package:provider/provider.dart';
 import 'package:xen_popup_card/xen_popup_card.dart';
 
-class GroupDetailsPage extends StatefulWidget { 
+class GroupDetailsPage extends StatefulWidget {
   final Group group;
   const GroupDetailsPage({super.key, required this.group});
   @override
@@ -35,7 +35,9 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
     String newSessionId,
     String username,
   ) {
-      print("GroupDetailsPage: _showJoinSessionCard CALLED for groupId:  sessionId: ${newSessionId}");
+    print(
+      "GroupDetailsPage: _showJoinSessionCard CALLED for groupId:  sessionId: ${newSessionId}",
+    );
     showDialog(
       context: context,
       builder:
@@ -162,7 +164,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const CircleAvatar(
-                    // استخدام أيقونة ثابتة أو صورة المجموعة إذا كانت متوفرة
                     radius: 42,
                     backgroundColor: Colors.white,
                     child: CircleAvatar(
@@ -293,7 +294,12 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                     final color =
                         !isSessionActiveForThisGroup
                             ? const Color.fromARGB(255, 178, 136, 9)
-                            : const Color.fromARGB(190, 167, 165, 165); // لون مختلف إذا كانت الجلسة نشطة
+                            : const Color.fromARGB(
+                              190,
+                              167,
+                              165,
+                              165,
+                            ); // لون مختلف إذا كانت الجلسة نشطة
                     return ElevatedButton.icon(
                       label: const Text('Start Session'),
                       style: ElevatedButton.styleFrom(
@@ -316,7 +322,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                                     FirebaseAuth.instance.currentUser;
                                 if (currentUser == null) {
                                   if (mounted) {
-                                    // استخدام mounted بعد await أو قبل استخدام context
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
                                         content: Text(
@@ -459,9 +464,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                                           duration: durationFromDialog,
                                         );
                                     if (!mounted) return;
-                                    Navigator.pop(
-                                      context,
-                                    ); 
+                                    Navigator.pop(context);
                                     if (newSessionId != null) {
                                       ScaffoldMessenger.of(
                                         context,
@@ -483,7 +486,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                                               ),
                                         ),
                                       );*/
-                                     
                                     } else {
                                       ScaffoldMessenger.of(
                                         context,
@@ -521,16 +523,20 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                     final color =
                         isSessionActiveForThisGroup
                             ? const Color.fromARGB(255, 178, 136, 9)
-                            : const Color.fromARGB(190, 167, 165, 165); // لون مختلف إذا كانت الجلسة نشطة
-
+                            : const Color.fromARGB(
+                              190,
+                              167,
+                              165,
+                              165,
+                            ); // لون مختلف إذا كانت الجلسة نشطة
 
                     return ElevatedButton.icon(
                       icon: const Icon(Icons.login),
-                      
+
                       label: const Text("Join Session"),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: color,
-                        iconColor: Colors.white,
+
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
@@ -541,28 +547,36 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                         ),
                       ),
                       onPressed: () {
-        // إذا كانت هناك جلسة نشطة، احصل على الـ ID الخاص بها
-        final String? activeSessionId = groupTimer.currentSession?.id;
+                        // إذا كانت هناك جلسة نشطة، احصل على الـ ID الخاص بها
+                        final String? activeSessionId =
+                            groupTimer.currentSession?.id;
 
-        if (activeSessionId != null) {
-          print("GroupDetailsPage: Showing JoinSessionCard for groupId: ${widget.group.id}, sessionId: $activeSessionId");
-          _showJoinSessionCard( // استدعاء الدالة بعد التأكد من وجود جلسة نشطة
-            context,
-            widget.group.id,    // ID المجموعة
-            activeSessionId,  // ID الجلسة النشطة الحالية
-            username,           // اسم المستخدم الحالي
-          );
-        } else {
-          // هذا لا يفترض أن يحدث إذا كان canJoinExistingSession صحيحاً، ولكنه تحقق إضافي
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Could not find active session ID to join.")),
-          );
-        }
-      },
-    );
-  },
-                )
-              ]
+                        if (activeSessionId != null) {
+                          print(
+                            "GroupDetailsPage: Showing JoinSessionCard for groupId: ${widget.group.id}, sessionId: $activeSessionId",
+                          );
+                          _showJoinSessionCard(
+                            // استدعاء الدالة بعد التأكد من وجود جلسة نشطة
+                            context,
+                            widget.group.id, // ID المجموعة
+                            activeSessionId, // ID الجلسة النشطة الحالية
+                            username, // اسم المستخدم الحالي
+                          );
+                        } else {
+                          // هذا لا يفترض أن يحدث إذا كان canJoinExistingSession صحيحاً، ولكنه تحقق إضافي
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                "Could not find active session ID to join.",
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    );
+                  },
+                ),
+              ],
             ),
             Expanded(
               child: DefaultTabController(
@@ -623,10 +637,13 @@ class MemberWidget extends StatelessWidget {
           );
         }
         final members = snapshot.data!;
+                final sortedMembers = List<GroupMember>.from(members);
+        sortedMembers.sort((a, b) => b.points.compareTo(a.points)); // b.points.compareTo(a.points) للترتيب التنازلي
+
         return ListView.builder(
           itemCount: members.length,
           itemBuilder: (context, index) {
-            final member = members[index];
+            final member = sortedMembers[index];
             return Padding(
               padding: const EdgeInsets.all(6.0),
               child: ListTile(

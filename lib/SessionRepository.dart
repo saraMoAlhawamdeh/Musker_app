@@ -34,30 +34,61 @@ class SessionRepository {
     return sessionRef.id;
   }
 
-  Future<GroupSession?> getActiveSession(String groupId) async {
-    print("SessionRepo: TESTING - Querying ALL sessions for group: $groupId");
-    final testSnapshot =
+
+  Future<String?> getActiveSessionId(String groupId) async {
+    print("SessionRepo: Checking for active session in group: $groupId");
+    if (groupId.isEmpty) {
+      print("SessionRepo: getActiveSessionId - Received empty groupId.");
+      return null;
+    }
+
+    try {
+      final querySnapshot =
+          await _firestore
+              .collection('groups')
+              .doc(groupId)
+              .collection('sessions')
+              .where(
+                'status',
+                isEqualTo: 'active',
+              ) // ابحث عن الجلسات النشطة فقط
+              .limit(1) // يكفي العثور على واحدة فقط
+              .get();
+
+      if (querySnapshot.docs.isNotEmpty) {
+        final activeSessionId = querySnapshot.docs.first.id;
+        print(
+          "SessionRepo: Found active session $activeSessionId in group $groupId.",
+        );
+        return activeSessionId;
+      } else {
+        print("SessionRepo: No active session found in group $groupId.");
+        return null;
+      }
+    } catch (e) {
+      print("SessionRepo: Error checking for active session: $e");
+      return null; // أو يمكنك رمي الخطأ إذا أردتِ معالجته بشكل مختلف
+    }
+  }
+
+  Future<GroupSession?> getFullActiveSessionObject(String groupId) async {
+    if (groupId.isEmpty) return null;
+    final querySnapshot =
         await _firestore
             .collection('groups')
             .doc(groupId)
             .collection('sessions')
+            .where('status', isEqualTo: 'active')
+            .limit(1)
             .get();
-    print(
-      "SessionRepo: TESTING - Found ${testSnapshot.docs.length} total sessions for group $groupId.",
-    );
-    for (var doc in testSnapshot.docs) {
-      print(
-        "SessionRepo: TESTING - Session ID: ${doc.id}, Data: ${doc.data()}",
-      );
+
+    if (querySnapshot.docs.isNotEmpty) {
+      final doc = querySnapshot.docs.first;
+      return GroupSession.fromFirestore(
+        doc,
+      ); // تأكدي أن fromFirestore معرفة بشكل صحيح
     }
-    final querySnapshot = await _firestore.collection('groups');
-    if (groupId.isEmpty) {
-      print(
-        "SessionRepo: getActiveSession - Received empty groupId. Returning null.",
-      );
-      print("--------------------------------------------------");
-      return null;
-    }
+    return null;
   }
 
   Stream<GroupSession?> getSessionStream(String groupId, String sessionId) {
@@ -95,33 +126,37 @@ class SessionRepository {
         );
   }
 
-// داخل SessionRepository.joinSession
-Future<void> joinSession({
-  required String groupId,
-  required String sessionId,
-  required String userId, // هذا هو ID المستخدم
-  required String username,
-  required List<SessionTask> tasks,
-}) async {
-  print("SessionRepo: User $userId ($username) joining session $sessionId in group $groupId");
-  final participantRef = _firestore
-      .collection('groups').doc(groupId)
-      .collection('sessions').doc(sessionId)
-      .collection('participants').doc(userId); // <-- هنا! يتم استخدام userId كمعرف للمستند
+  Future<void> joinSession({
+    required String groupId,
+    required String sessionId,
+    required String userId, // هذا هو ID المستخدم
+    required String username,
+    required List<SessionTask> tasks,
+  }) async {
+    print(
+      "SessionRepo: User $userId ($username) joining session $sessionId in group $groupId",
+    );
+    final participantRef = _firestore
+        .collection('groups')
+        .doc(groupId)
+        .collection('sessions')
+        .doc(sessionId)
+        .collection('participants')
+        .doc(userId); // <-- هنا! يتم استخدام userId كمعرف للمستند
 
-  final participantData = SessionParticipant(
-    userId: userId, // يمكن إضافته كحقل أيضاً إذا أردتِ، لكن المعرف هو الأساس
-    sessionId: sessionId,
-    name: username,
-    tasks: tasks,
-    status: 'joined',
-    progress: 0.0,
-    playedRewardGame: false,
-  );
-  // تأكدي أن SessionParticipant.toMap() لا تضيف حقل userId إذا كان هو معرف المستند
-  await participantRef.set(participantData.toMap()); 
-  print("SessionRepo: Participant data set at path: ${participantRef.path}");
-}
+    final participantData = SessionParticipant(
+      userId: userId, // يمكن إضافته كحقل أيضاً إذا أردتِ، لكن المعرف هو الأساس
+      sessionId: sessionId,
+      name: username,
+      tasks: tasks,
+      status: 'joined',
+      progress: 0.0,
+      playedRewardGame: false,
+    );
+    // تأكدي أن SessionParticipant.toMap() لا تضيف حقل userId إذا كان هو معرف المستند
+    await participantRef.set(participantData.toMap());
+    print("SessionRepo: Participant data set at path: ${participantRef.path}");
+  }
 
   Future<void> updateParticipantStatus({
     required String groupId,
