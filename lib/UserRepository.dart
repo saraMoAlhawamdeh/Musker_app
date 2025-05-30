@@ -10,7 +10,17 @@ class UserRepository {
   Future<void> createUser(AppUser user) async {
     await _firestore.collection('users').doc(user.id).set(user.toMap());
   }
-
+  Stream<int> getUserProjectsCountStream(String userId) {
+    if (userId.isEmpty) {
+      return Stream.value(0);
+    }
+    return _firestore
+        .collection('users') // اسم مجموعة المشاريع
+        .doc(userId)
+        .collection('projects') // البحث عن المشاريع التي يكون المستخدم عضوًا فيها
+        .snapshots()
+        .map((snapshot) => snapshot.docs.length); // إرجاع عددها
+  }
   Stream<AppUser> getUser(String userId) {
     return _firestore.collection('users').doc(userId)
       .snapshots()
@@ -21,4 +31,16 @@ class UserRepository {
     await _firestore.collection('users').doc(userId)
       .collection('tasks').add(task.toMap());
   }
+  // In UserRepository.dart (أضيفي هذه الدالة)
+
+Stream<int> getDoneTasksCountStream(String userId) {
+  return _firestore
+      .collection('users')
+      .doc(userId)
+      .collection('tasks') // افترضي أن هذا هو اسم المجموعة الفرعية للمهام
+      .where('done', isEqualTo: true) // فلترة المهام التي isDone فيها true
+      .snapshots()
+      .map((snapshot) => snapshot.docs.length); // إرجاع عدد المستندات (المهام المنجزة)
+}
+
 }

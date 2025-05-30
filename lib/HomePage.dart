@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_application_3/Profile.dart';
 import 'package:flutter_application_3/addtask.dart';
 import 'package:flutter_application_3/login.dart';
 import 'package:flutter_application_3/projectsection.dart';
@@ -26,16 +27,16 @@ class _HomePageState extends State<HomePage> {
           padding: const EdgeInsets.only(left: 10, top: 5),
           child: IconButton(
             icon: Icon(Icons.account_circle, color: Colors.white),
-            onPressed: () {},/*{
+            onPressed: (){
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (context) => Profile(
-                    name: username ?? "User",
-                    emailAddress: FirebaseAuth.instance.currentUser?.email ?? "No Email",
+                  builder: (context) => UserProfileScreen(
+                   // name: username ?? "User",
+                    //emailAddress: FirebaseAuth.instance.currentUser?.email ?? "No Email",
                   ),
                 ),
               );
-            },*/
+            },
             iconSize: screenWidth * 0.1,
           ),
         ),

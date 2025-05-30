@@ -22,7 +22,7 @@ class AppUser {
       createdAt: (data['createdAt'] as Timestamp).toDate(),
     );
   }
-
+  
   Map<String, dynamic> toMap() {
     return {
       'name': name,
