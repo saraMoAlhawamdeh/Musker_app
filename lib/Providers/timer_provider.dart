@@ -57,6 +57,7 @@ void stopTimer() {
   _timer?.cancel();
   _isRunning = false;
   // _saveDate(); // الخطأ هنا
+  
   _saveData(); // التصحيح
   notifyListeners();
 }

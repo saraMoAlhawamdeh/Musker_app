@@ -284,7 +284,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
           children: [
             Row(
               mainAxisAlignment:
-                  MainAxisAlignment.spaceAround, // توزيع أفضل للأزرار
+                  MainAxisAlignment.spaceEvenly, // توزيع أفضل للأزرار
               children: [
                 Consumer<GroupTimerProvider>(
                   builder: (context, groupTimer, child) {
@@ -305,7 +305,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                         ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 28,
-                          vertical: 12,
+                          vertical: 14,
                         ),
                       ),
                       onPressed:
@@ -525,17 +525,18 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
 
 
                     return ElevatedButton.icon(
-                    //  icon: const Icon(Icons.login),
-
+                      icon: const Icon(Icons.login),
+                      
                       label: const Text("Join Session"),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: color,
+                        iconColor: Colors.white,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
                         ),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
+                          horizontal: 28,
                           vertical: 14,
                         ),
                       ),

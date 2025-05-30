@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_application_3/ChatRepository.dart';
 import 'package:flutter_application_3/GroupRepository.dart';
 import 'package:flutter_application_3/GroupTimerProvider.dart';
 import 'package:flutter_application_3/HomePage.dart';
+import 'package:flutter_application_3/Providers/timer_provider.dart';
 import 'package:flutter_application_3/SessionRepository.dart';
 import 'package:flutter_application_3/UserRepository.dart';
 import 'package:flutter_application_3/addtask.dart';
@@ -22,16 +24,16 @@ import 'package:provider/provider.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
-    final firestore = FirebaseFirestore.instance;
+  final firestore = FirebaseFirestore.instance;
 
   FirebaseFirestore.instance.settings = Settings(
-  persistenceEnabled: true,
-  cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
-);
-print("Firebase initialized successfully");
+    persistenceEnabled: true,
+    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+  );
+  print("Firebase initialized successfully");
 
-    runApp(
-        MultiProvider(
+  runApp(
+    MultiProvider(
       providers: [
         Provider(create: (_) => firestore),
         Provider(create: (_) => UserRepository(firestore)),
@@ -39,18 +41,18 @@ print("Firebase initialized successfully");
         Provider(create: (_) => SessionRepository(firestore)),
         Provider(create: (_) => ChatRepository(firestore)),
         ChangeNotifierProvider(
-          create: (context) => GroupTimerProvider(
-            groupRepository: context.read<GroupRepository>(),
-            sessionRepository: context.read<SessionRepository>(),
-          ),
+          create:
+              (context) => GroupTimerProvider(
+                groupRepository: context.read<GroupRepository>(),
+                sessionRepository: context.read<SessionRepository>(),
+              ),
         ),
-        // Other providers
+        ChangeNotifierProvider(create: (context) => TimerProvider()),
       ],
       child: MyApp(),
     ),
   );
 }
-
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -58,7 +60,6 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GetMaterialApp(
-      
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         primarySwatch: Colors.indigo,
@@ -104,23 +105,20 @@ class _authCheckeState extends State<authChecke> {
   @override
   void initState() {
     super.initState();
-    
-    checkAuthState();
 
+    checkAuthState();
   }
 
   bool isLoading = true;
   bool isLoggedIn = false;
   Future<void> checkAuthState() async {
-    
-    await Future.delayed(const Duration(seconds: 1)); 
+    await Future.delayed(const Duration(seconds: 1));
     final user = FirebaseAuth.instance.currentUser;
     setState(() {
       isLoggedIn = user != null;
       isLoading = false;
     });
   }
- 
 
   @override
   Widget build(BuildContext context) {
@@ -131,4 +129,3 @@ class _authCheckeState extends State<authChecke> {
     }
   }
 }
-

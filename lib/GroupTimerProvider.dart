@@ -24,8 +24,14 @@ class GroupTimerProvider with ChangeNotifier {
   StreamSubscription? _sessionSubscription;
   StreamSubscription? _participantsSubscription;
   String? _activeGroupId;
+  // داخل class GroupTimerProvider
+// ... (المتغيرات الموجودة) ...
+bool _sessionJustEnded = false; // متغير لتتبع ما إذا كانت الجلسة قد انتهت للتو
 
-  GroupTimerProvider({
+// Getter للوصول إلى العلامة من الخارج
+bool get sessionJustEnded => _sessionJustEnded;
+  
+    GroupTimerProvider({
     required GroupRepository groupRepository,
     required SessionRepository sessionRepository,
   }) : _groupRepository = groupRepository,
@@ -90,7 +96,63 @@ class GroupTimerProvider with ChangeNotifier {
     return isActive;
   }
 
-  // داخل GroupTimerProvider.dart
+// داخل class GroupTimerProvider
+void _markSessionAsJustEnded() {
+  print("GTP: Marking session as just ended.");
+  _sessionJustEnded = true;
+  // لا تستدعي notifyListeners() هنا بالضرورة،
+  // لأن الدالة التي تستدعي هذه (مثل _handleSessionEnd) ستقوم بذلك.
+}
+// داخل class GroupTimerProvider
+void clearSessionJustEndedFlag() {
+  if (_sessionJustEnded) { // فقط قم بالتغيير والإعلام إذا كانت العلامة فعلاً true
+    print("GTP: Clearing sessionJustEnded flag.");
+    _sessionJustEnded = false;
+    notifyListeners(); // أبلغي الواجهة بهذا التغيير إذا كانت تعتمد عليه
+  }
+}
+// داخل GroupTimerProvider._handleSessionEnd
+void _handleSessionEnd({bool isAutoEnd = false}) {
+  // ... (الكود الموجود لإيقاف المؤقت وتحديث _isRunning) ...
+  _timer?.cancel();
+  _timer = null;
+  bool wasRunning = _isRunning;
+  _isRunning = false;
+
+  final sessionToEndId = _currentSession?.id;
+  final groupIdToEnd = _activeGroupId;
+
+  if (wasRunning || (isAutoEnd && _currentSession?.status == 'active')) {
+    if (sessionToEndId != null && groupIdToEnd != null) {
+      if (_currentSession?.status == 'active') {
+        print("GTP._handleSessionEnd: Requesting SessionRepository to end session $sessionToEndId.");
+        _sessionRepository.endSession(groupId: groupIdToEnd, sessionId: sessionToEndId)
+            .then((_) { /* ... */ })
+            .catchError((e) { /* ... */ });
+      }
+    }
+
+    // --- !!! التعديل الهام هنا !!! ---
+    if (_participants.isNotEmpty) { // تأكدي من أن قائمة المشاركين ليست فارغة قبل الحساب
+       print("GTP._handleSessionEnd: Recalculating qualified participants before final notify.");
+       _calculateAndSetQualifiedParticipants();
+    }
+    _markSessionAsJustEnded(); // <-- استدعاء الدالة الجديدة هنا
+    // -----------------------------------
+
+  } else if (sessionToEndId != null && groupIdToEnd != null && _currentSession?.status != 'active' && !_sessionJustEnded) {
+      // إذا كانت الجلسة بالفعل غير نشطة ولم يتم وضع علامة "انتهت للتو" من قبل
+      print("GTP._handleSessionEnd: Session $sessionToEndId already not active. Ensuring qualification and justEnded flag are set.");
+      if (_participants.isNotEmpty) {
+          _calculateAndSetQualifiedParticipants();
+      }
+      _markSessionAsJustEnded();
+  } else {
+    print("GTP._handleSessionEnd: Conditions not met to process session end fully or already processed.");
+  }
+  notifyListeners(); // استدعاء notifyListeners مرة واحدة في النهاية
+}
+
   Future<void> initializeGroupSessionListeners({
     required String groupId,
     required String sessionId, // <-- المعامل الجديد
@@ -223,22 +285,17 @@ class GroupTimerProvider with ChangeNotifier {
                   _remainingTime = Duration.zero;
                 }
               }
-            } else {
-              print(
-                "GroupTimerProvider: Session ${sessionFromFirestore.id} status from Firestore is ${_currentSession!.status}. Handling end.",
-              );
-              if (previousLocalSessionStatus == 'active' &&
-                  _currentSession!.status != 'active') {
-                // استخدم previousLocalSessionStatus
-                _handleSessionEnd(isAutoEnd: false);
-              } else if (!_isRunning && _currentSession!.status != 'active') {
-                _resetSessionStateIfNeeded(
-                  expectedGroupId: _activeGroupId,
-                  expectedSessionId: sessionId,
-                );
-              }
-            }
-            notifyListeners();
+            }else { // حالة الجلسة من Firestore ليست 'active' (completed, cancelled, etc.)
+      print("GTP._listen: Session ${sessionFromFirestore.id} status from Firestore is '${_currentSession!.status}'. Handling end.");
+      // إذا تغيرت الحالة من 'active' أو كان المؤقت لا يزال يعمل
+      if (previousLocalSessionStatus == 'active' || previousIsRunning) { 
+           _handleSessionEnd(isAutoEnd: false); // ليست نهاية تلقائية بسبب الوقت، بل تغيير حالة
+      } else {
+          // إذا كانت الحالة بالفعل غير نشطة والمؤقت لا يعمل، فقط تأكد من أن الحالة المحلية متناسقة
+          _resetSessionStateIfNeeded(expectedGroupId: _activeGroupId, expectedSessionId: sessionId);
+      }
+    }
+
           },
           onError: (error) {
             print(
@@ -646,60 +703,6 @@ Future<String?> startGroupSession({ // <--- تغيير نوع الإرجاع إ�
     });
   }
 
-  void _handleSessionEnd({bool isAutoEnd = false}) {
-    print(
-      "GroupTimerProvider: _handleSessionEnd called. isAutoEnd: $isAutoEnd, isRunning: $_isRunning, currentSessionId: ${_currentSession?.id}, currentSessionStatus: ${_currentSession?.status}",
-    );
-    _timer?.cancel();
-    _timer = null;
-
-    if (_isRunning || (isAutoEnd && _currentSession?.status == 'active')) {
-      final sessionToEndId = _currentSession?.id;
-      final groupIdToEnd = _activeGroupId;
-
-      _isRunning = false; // Set running to false immediately
-      if (sessionToEndId != null && groupIdToEnd != null) {
-        if (_currentSession?.status == 'active') {
-          print(
-            "GroupTimerProvider: Requesting SessionRepository to end session $sessionToEndId for group $groupIdToEnd.",
-          );
-          _sessionRepository
-              .endSession(groupId: groupIdToEnd, sessionId: sessionToEndId)
-              .then((_) {
-                print(
-                  "GroupTimerProvider: Session $sessionToEndId successfully requested to be ended in Firestore.",
-                );
-              })
-              .catchError((e) {
-                print(
-                  "GroupTimerProvider: Error requesting SessionRepository to end session $sessionToEndId: $e",
-                );
-                if (isAutoEnd)
-                  _resetSessionStateIfNeeded( expectedGroupId: groupIdToEnd, expectedSessionId: sessionToEndId,
-                  );
-              });
-        } else {
-          print(
-            "GroupTimerProvider: Session $sessionToEndId status was already ${_currentSession?.status}, not 'active'. Ensuring local state is clean.",
-          );
-          _resetSessionStateIfNeeded(
-            expectedGroupId: groupIdToEnd,
-            expectedSessionId: sessionToEndId,
-          );
-        }
-      } else {
-        print(
-          "GroupTimerProvider: _handleSessionEnd - No session info to end. Resetting local state.",
-        );
-        _resetSessionState();
-      }
-      notifyListeners();
-    } else {
-      print(
-        "GroupTimerProvider: _handleSessionEnd called but conditions not met to process session end fully.",
-      );
-    }
-  }
 
   void _resetSessionStateIfNeeded({
     String? expectedGroupId,
@@ -737,6 +740,7 @@ Future<String?> startGroupSession({ // <--- تغيير نوع الإرجاع إ�
     _sessionSubscription = null;
     _participantsSubscription?.cancel();
     _participantsSubscription = null;
+      _sessionJustEnded = false; // <--- أضيفي هذا السطر
 
     _currentSession = null;
     _remainingTime = Duration.zero;

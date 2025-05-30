@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_application_3/login.dart';
 import 'package:flutter_application_3/Providers/timer_provider.dart';
 import 'package:flutter_application_3/timerSetting.dart';
-import 'package:get/get_navigation/get_navigation.dart';
 import 'package:percent_indicator/circular_percent_indicator.dart';
 import 'package:provider/provider.dart';
 

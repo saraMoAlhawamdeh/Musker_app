@@ -9,7 +9,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 class SessionPage extends StatefulWidget {
   final String groupCode; // هذا هو groupId
   final String sessionId;
-  const SessionPage({super.key, required this.groupCode, required this.sessionId});
+  const SessionPage({
+    super.key,
+    required this.groupCode,
+    required this.sessionId,
+  });
 
   @override
   State<SessionPage> createState() => _SessionPageState();
@@ -26,18 +30,22 @@ class _SessionPageState extends State<SessionPage> {
     if (_currentUserUid == null) return;
 
     // في SessionPage.initState
-WidgetsBinding.instance.addPostFrameCallback((_) {
-  if (mounted) {
-    final groupTimer = Provider.of<GroupTimerProvider>(context, listen: false);
-    print('********************************* ${widget.groupCode}, sessionId:${widget.sessionId}');
-    groupTimer.initializeGroupSessionListeners(
-      groupId: widget.groupCode, // مرر الـ ID الفعلي للمجموعة
-      sessionId: widget.sessionId, // مرر sessionId
-    );
-    groupTimer.addListener(_checkSessionEndAndReward);
-  }
-});
-
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        final groupTimer = Provider.of<GroupTimerProvider>(
+          context,
+          listen: false,
+        );
+        print(
+          '********************************* ${widget.groupCode}, sessionId:${widget.sessionId}',
+        );
+        groupTimer.initializeGroupSessionListeners(
+          groupId: widget.groupCode, // مرر الـ ID الفعلي للمجموعة
+          sessionId: widget.sessionId, // مرر sessionId
+        );
+        groupTimer.addListener(_checkSessionEndAndReward);
+      }
+    });
   }
 
   @override
@@ -47,166 +55,167 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
 
   void _checkSessionEndAndReward() async {
     if (!mounted) return;
+
     final groupTimer = Provider.of<GroupTimerProvider>(context, listen: false);
+
     print("---------------------------------------------");
     print("SessionPage: groupTimer.started = ${groupTimer.started}");
-    print("SessionPage: groupTimer.currentSession ID = ${groupTimer.currentSession?.id}", );
-    print("SessionPage: groupTimer.currentSession Status = ${groupTimer.currentSession?.status}",);
-    print( "SessionPage: _rewardGameOfferedThisSession = $_rewardGameOfferedThisSession" );
+    print(
+      "SessionPage: groupTimer.currentSession ID = ${groupTimer.currentSession?.id}",
+    );
+    print(
+      "SessionPage: groupTimer.currentSession Status = ${groupTimer.currentSession?.status}",
+    );
+    print(
+      "SessionPage: _rewardGameOfferedThisSession = $_rewardGameOfferedThisSession",
+    );
 
-    if (!groupTimer.started &&
-        groupTimer.currentSession == null &&
-        !_rewardGameOfferedThisSession) {
-      if (_currentUserUid != null) {
-        final SessionParticipant? currentUserParticipant = groupTimer
-            .participants
-            .firstWhere(
-              (p) => p.userId == _currentUserUid,
-              orElse:
-                  () => SessionParticipant(
-                    userId: _currentUserUid!,
-                    sessionId: groupTimer.currentSession?.id ?? '',
-                    name: "Not Found",
-                    tasks: [],
-                    playedRewardGame: true,
+final sessionEnded = groupTimer.currentSession?.status == 'completed';
+    print("SessionPage: sessionEnded = $sessionEnded");
+    if (sessionEnded && !_rewardGameOfferedThisSession && _currentUserUid != null) {
+      final SessionParticipant? currentUserParticipant = groupTimer.participants
+          .firstWhere(
+            (p) => p.userId == _currentUserUid,
+            orElse:
+                () => SessionParticipant(
+                  userId: _currentUserUid!,
+                  sessionId: groupTimer.currentSession?.id ?? '',
+                  name: "Not Found",
+                  tasks: [],
+                  playedRewardGame: true,
+                ),
+          );
+
+      if (currentUserParticipant!.userId.isEmpty) return;
+      print(
+        "SessionPage: currentUserParticipant = ${currentUserParticipant.name}, playedRewardGame: ${currentUserParticipant.playedRewardGame}",
+      );
+      final bool isCurrentUserQualified = groupTimer
+          .qualifiedParticipantUidsForRewardGame
+          .contains(_currentUserUid);
+      final bool hasCurrentUserPlayedRewardGame =
+          currentUserParticipant.playedRewardGame;
+
+      if (isCurrentUserQualified && !hasCurrentUserPlayedRewardGame) {
+        _rewardGameOfferedThisSession = true;
+
+        double completionPercentage = groupTimer
+            .calculateTaskCompletionPercentage(currentUserParticipant);
+        int pointsToAdd = (completionPercentage * 100).round();
+
+        if (!mounted) return;
+
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (BuildContext dialogContext) {
+            return AlertDialog(
+              backgroundColor: const Color.fromARGB(255, 50, 65, 97),
+              title: const Text(
+                "Congratulations!",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    "You completed over 50% of your tasks. Let's play a reward game!",
+                    style: TextStyle(color: Colors.white),
                   ),
+                  const SizedBox(height: 16),
+                  Image.asset("image/cont.png", height: 80),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () async {
+                    await groupTimer.markParticipantAsPlayedRewardGame(
+                      _currentUserUid!,
+                      pointsToAdd,
+                    );
+                    if (!mounted) return;
+                    Navigator.of(dialogContext).pop();
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(
+                        builder:
+                            (context) =>
+                                DrawingGuessingGame(groupId: widget.groupCode),
+                      ),
+                    );
+                  },
+                  child: const Text(
+                    "Start Game",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text(
+                    "Maybe Later",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
             );
+          },
+        );
+      } else if (!isCurrentUserQualified && !hasCurrentUserPlayedRewardGame) {
+        _rewardGameOfferedThisSession = true;
 
-        if (currentUserParticipant!.userId.isEmpty)
-          return; 
+        if (!mounted) return;
 
-        final bool isCurrentUserQualified = groupTimer
-            .qualifiedParticipantUidsForRewardGame
-            .contains(_currentUserUid);
-        final bool hasCurrentUserPlayedRewardGame =
-            currentUserParticipant.playedRewardGame;
-
-        if (isCurrentUserQualified && !hasCurrentUserPlayedRewardGame) {
-          _rewardGameOfferedThisSession =
-              true; 
-
-          double completionPercentage = groupTimer
-              .calculateTaskCompletionPercentage(currentUserParticipant!);
-          int pointsToAdd = (completionPercentage * 100).round();
-      
-          if (!mounted){
-                print( "##############################################" );
-          return;}
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (BuildContext dialogContext) {
-              return AlertDialog(
-                backgroundColor: const Color.fromARGB(255, 50, 65, 97),
-                title: const Text(
-                  "Congratulations!",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
+        showDialog(
+          context: context,
+          barrierDismissible: true,
+          builder: (BuildContext dialogContext) {
+            return AlertDialog(
+              backgroundColor: const Color.fromARGB(255, 50, 65, 97),
+              title: const Text(
+                "Session Ended",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
                 ),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      "You completed over 50% of your tasks. Let's play a reward game!",
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    const SizedBox(height: 16),
-                    Image.asset("image/cont.png", height: 80),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () async {
-                      await groupTimer.markParticipantAsPlayedRewardGame(
-                        _currentUserUid!,
-                        pointsToAdd,
-                      );
-                      if (!mounted) return;
-                      Navigator.of(dialogContext).pop();
-                      Navigator.of(context).pushReplacement(
-                        MaterialPageRoute(
-                          builder:
-                              (context) => DrawingGuessingGame(
-                                groupId: widget.groupCode,
-                              ),
-                        ),
-                      );
-                    },
-                    child: const Text(
-                      "Start Game",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    "You didn't qualify for the reward game this time. Better luck next session!",
+                    style: TextStyle(color: Colors.white),
+                    textAlign: TextAlign.center,
                   ),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.of(dialogContext).pop();                    },
-                    child: const Text(
-                      "Maybe Later",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 16),
+                  Image.asset("image/sad.png", height: 60),
                 ],
-              );
-            },
-          );
-        } else if (!isCurrentUserQualified &&
-            !hasCurrentUserPlayedRewardGame &&
-            !_rewardGameOfferedThisSession) {
-          _rewardGameOfferedThisSession = true; // ضع علامة
-          if (!mounted) return;
-          showDialog(
-            context: context,
-            barrierDismissible: true,
-            builder: (BuildContext dialogContext) {
-              return AlertDialog(
-                backgroundColor: const Color.fromARGB(255, 50, 65, 97),
-                title: const Text(
-                  "Session Ended",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      "You didn't qualify for the reward game this time. Better luck next session!",
-                      style: TextStyle(color: Colors.white),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    Image.asset("image/sad.png", height: 60),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text(
-                      "OK",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text(
+                    "OK",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                ],
-              );
-            },
-          );
-        }
+                ),
+              ],
+            );
+          },
+        );
       }
     } else if (groupTimer.started) {
-      _rewardGameOfferedThisSession =
-          false; // إعادة تعيين عند بدء جلسة جديدة أو استئنافها
+      _rewardGameOfferedThisSession = false;
     }
   }
 
@@ -345,7 +354,7 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
 
   @override
   Widget build(BuildContext context) {
-   return Scaffold(
+    return Scaffold(
       body: Container(
         decoration: BoxDecoration(
           image: DecorationImage(
@@ -384,7 +393,9 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
                 currentUserParticipant.tasks.cast<SessionTask>();
             return Padding(
               padding: EdgeInsets.only(
-                top:MediaQuery.of(context).padding.top + 16.0, // مسافة آمنة من الأعلى
+                top:
+                    MediaQuery.of(context).padding.top +
+                    16.0, // مسافة آمنة من الأعلى
                 left: 16.0,
                 right: 16.0,
                 bottom: 16.0,
@@ -398,7 +409,7 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
                         onPressed: () async {
                           if (!mounted) return;
                           Navigator.of(context).pop();
-                           Navigator.of(context).pop();
+                          Navigator.of(context).pop();
                         },
                         icon: const Icon(
                           Icons.arrow_back,
@@ -406,7 +417,8 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
                           color: Colors.white,
                         ),
                       ),
-                      if (groupTimer.isRunning) // عرض زر التقدم فقط إذا كانت الجلسة تعمل
+                      if (groupTimer
+                          .isRunning) // عرض زر التقدم فقط إذا كانت الجلسة تعمل
                         TextButton.icon(
                           icon: Icon(
                             Icons.people_alt_outlined,
@@ -595,7 +607,7 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
                                         scale: 1.3,
                                         child: Checkbox(
                                           activeColor: Colors.amberAccent,
-                                          checkColor: Colors.black,
+                                          checkColor: const Color.fromARGB(255, 255, 255, 255),
                                           shape: RoundedRectangleBorder(
                                             borderRadius: BorderRadius.circular(
                                               6.0,
@@ -616,7 +628,9 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
                                               !groupTimer.isRunning
                                                   ? null
                                                   : (bool? value) async {
-                                                    if (value == null ||!mounted) return;
+                                                    if (value == null ||
+                                                        !mounted)
+                                                      return;
                                                     await groupTimer
                                                         .updateTaskStatus(
                                                           userId:

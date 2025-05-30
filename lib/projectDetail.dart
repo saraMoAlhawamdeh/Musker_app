@@ -100,6 +100,10 @@ class _ProjectPageState extends State<ProjectPage> {
             await _updateProjectInFirestore();
           },
           activeColor: Color(0xFFF3B312),
+          checkColor: const Color.fromARGB(255, 255, 255, 255),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(6.0),
+          ),
           side: const BorderSide(color: Colors.white, width: 2),
         ),
         trailing: IconButton(
@@ -141,7 +145,10 @@ class _ProjectPageState extends State<ProjectPage> {
               ),
               actions: [
                 IconButton(
-                  icon: const Icon(Icons.delete, color: Color.fromARGB(255, 255, 255, 255)),
+                  icon: const Icon(
+                    Icons.delete,
+                    color: Color.fromARGB(255, 255, 255, 255),
+                  ),
                   onPressed: () async {
                     try {
                       // حذف المشروع من Firestore
@@ -325,7 +332,6 @@ class _ProjectPageState extends State<ProjectPage> {
             ),
             SizedBox(height: 20),
           ],
-          
         ),
       ),
       floatingActionButton: FloatingActionButton(
